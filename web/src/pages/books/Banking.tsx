@@ -724,6 +724,11 @@ function Reconcile({ id }: { id: string }) {
         <Load q={out}>
           {(o) => (
             <>
+              {o.waiting.length > 0 && o.waiting[0].total > o.waiting.length && (
+                <p className="notice">
+                  Only the oldest {o.waiting.length} of {o.waiting[0].total} records are listed. The rest appear as you confirm these.
+                </p>
+              )}
               {waiting.length === 0 ? (
                 <Empty>Nothing is waiting up to this date.</Empty>
               ) : (

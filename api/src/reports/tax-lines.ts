@@ -60,7 +60,7 @@ export class TaxLinesController {
          SELECT d.id, 'bill' AS kind, d.number, d.issue_date AS date, c.name AS contact, c.tax_pin, d.reference, d.base_total AS total, d.etims_exempt FROM documents d JOIN contacts c ON c.id = d.contact_id WHERE d.kind = 'bill' AND d.status = 'posted' AND d.etims_no IS NULL
            AND NOT EXISTS (SELECT 1 FROM document_lines l JOIN accounts a ON a.id = l.account_id WHERE l.document_id = d.id AND a.type = 'equity')
          UNION ALL SELECT e.id, 'expense', e.number, e.expense_date, e.payee, e.supplier_pin, e.reference, e.total, e.etims_exempt FROM expenses e WHERE e.status = 'posted' AND e.etims_no IS NULL) x
-       WHERE date BETWEEN $1 AND $2 ORDER BY etims_exempt, total DESC, number LIMIT 1000`,
+       WHERE date BETWEEN $1 AND $2 ORDER BY etims_exempt, total DESC, number`,
             [q.from, q.to],
           )
         ).rows,

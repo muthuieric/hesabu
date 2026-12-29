@@ -55,19 +55,29 @@ export function profitAndLoss(rows: Row[]) {
   };
 }
 
-/** VAT charged, paid and withheld between two dates. */
+/**
+ * VAT charged, paid and withheld between two dates, from invoices, bills, expenses and payments.
+ * byHand is what journals typed by hand added to VAT to pay. It is not in the figures, so whoever reads them has to be told. Paying KRA is not counted.
+ */
 export async function vatTotals(tx: Tx, from: string, to: string) {
   const r = (
     await tx.query(
-      `SELECT coalesce(sum(l.credit - l.debit) FILTER (WHERE a.system_key = 'vat_output'), 0)::numeric(18,2) AS output,
-            coalesce(sum(l.debit - l.credit) FILTER (WHERE a.system_key = 'vat_input'), 0)::numeric(18,2) AS input,
-            coalesce(sum(l.debit - l.credit) FILTER (WHERE a.system_key = 'vat_wh_credit'), 0)::numeric(18,2) AS withheld
-     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id
-     WHERE e.entry_date BETWEEN $1 AND $2 AND e.source_type <> 'manual'`,
+      `SELECT coalesce(sum(l.credit - l.debit) FILTER (WHERE a.system_key = 'vat_output' AND e.source_type <> 'manual'), 0)::numeric(18,2) AS output,
+            coalesce(sum(l.debit - l.credit) FILTER (WHERE a.system_key = 'vat_input' AND e.source_type <> 'manual'), 0)::numeric(18,2) AS input,
+            coalesce(sum(l.debit - l.credit) FILTER (WHERE a.system_key = 'vat_wh_credit' AND e.source_type <> 'manual'), 0)::numeric(18,2) AS withheld,
+            coalesce(sum(l.credit - l.debit) FILTER (WHERE a.system_key IN ('vat_output','vat_input','vat_wh_credit') AND e.source_type = 'manual'), 0)::numeric(18,2) AS by_hand
+     FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id LEFT JOIN journal_entries o ON o.id = e.reversal_of
+     WHERE e.entry_date BETWEEN $1 AND $2 AND NOT (e.source_type = 'manual' AND coalesce(o.memo, e.memo) LIKE 'VAT payment up to %')`,
       [from, to],
     )
   ).rows[0];
-  return { output: r.output, input: r.input, withheld: r.withheld, net: str(dec(r.output).minus(r.input).minus(r.withheld)) };
+  return {
+    output: r.output,
+    input: r.input,
+    withheld: r.withheld,
+    net: str(dec(r.output).minus(r.input).minus(r.withheld)),
+    byHand: r.by_hand,
+  };
 }
 
 /** Who owes what, and how late it is, as it stood on any date. */

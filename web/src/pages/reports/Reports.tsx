@@ -497,6 +497,12 @@ function Report() {
                 </tr>
               </tfoot>
             </table>
+            {/[1-9]/.test(d.byHand) && (
+              <p className="notice warn">
+                Journals entered by hand changed VAT to pay by {money(d.byHand)}. They are not in the figures above. Check them with your
+                accountant before filing.
+              </p>
+            )}
             <p className="muted">
               A working figure from your books, not a filed return. Not all VAT on purchases can be claimed, so check with your accountant
               before filing.

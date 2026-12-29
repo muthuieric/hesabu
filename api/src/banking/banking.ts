@@ -511,7 +511,7 @@ export class BankingController {
     return this.db.run(ctx, async (tx) => ({
       waiting: (
         await tx.query(
-          `SELECT l.id, e.id AS entry_id, e.entry_date, e.memo, l.debit - l.credit AS amount ${OUTSTANDING} ORDER BY e.entry_date, e.entry_no LIMIT 500`,
+          `SELECT l.id, e.id AS entry_id, e.entry_date, e.memo, l.debit - l.credit AS amount, count(*) OVER ()::int AS total ${OUTSTANDING} ORDER BY e.entry_date, e.entry_no LIMIT 500`,
           [id],
         )
       ).rows,

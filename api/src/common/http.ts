@@ -194,11 +194,9 @@ export class ErrorFilter implements ExceptionFilter {
     // The same reference is in the log, so a report from a person leads straight to what happened.
     const reference = randomBytes(4).toString('hex').toUpperCase();
     this.log.error(`[${reference}] ${e?.stack ?? e}`);
-    res
-      .status(500)
-      .json({
-        message: `Something went wrong. Please try again. If it keeps happening, give this reference: ${reference}.`,
-        reference,
-      });
+    res.status(500).json({
+      message: `Something went wrong. Please try again. If it keeps happening, give this reference: ${reference}.`,
+      reference,
+    });
   }
 }

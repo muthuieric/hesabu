@@ -238,7 +238,7 @@ export const TOOLS: Tool[] = [
       const v = await vatTotals(tx, period.from, period.to),
         credit = v.net.startsWith('-');
       return {
-        text: `${credit ? 'You are in credit by' : 'VAT to pay is'} ${currency} ${money(v.net.replace('-', ''))} for ${period.label}. Not all VAT on purchases can be claimed, so check before you file.`,
+        text: `${credit ? 'You are in credit by' : 'VAT to pay is'} ${currency} ${money(v.net.replace('-', ''))} for ${period.label}. Not all VAT on purchases can be claimed, so check before you file.${dec(v.byHand).isZero() ? '' : ` Journals entered by hand changed it by ${money(v.byHand)}, which is not counted here.`}`,
         rows: [
           { label: 'VAT on sales', value: money(v.output) },
           { label: 'VAT on purchases', value: money(v.input) },

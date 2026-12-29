@@ -374,6 +374,10 @@ Suggestions on bank lines and expenses are plain memory of what you chose last t
 
 `npm test` creates a separate `hesabu_test` database, wipes it each time, and never touches your data.
 
+`api/test/audit.test.mts` checks the figures. It runs a made-up business through hundreds of random transactions, keeps a second set of
+books with none of Hesabu's code, and compares every report with it to the cent. To try other mixes, from `api`:
+`AUDIT_SEED=7 AUDIT_STEPS=500 node --test test/audit.test.mts`.
+
 ## Where things are
 
 | Path | What it does |
