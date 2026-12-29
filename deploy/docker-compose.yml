@@ -1,0 +1,62 @@
+# Hesabu on a server: HTTPS, the app, the database and daily backups. Start it with deploy/start.sh.
+name: hesabu
+services:
+  caddy: # Gets and renews the HTTPS certificate by itself. The only part open to the internet.
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment: { DOMAIN: "${DOMAIN}" }
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [app]
+  app:
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    image: hesabu
+    restart: unless-stopped
+    env_file: .env
+    # Even if someone broke into the app, they could not change its files or gain more rights.
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 200
+    environment:
+      DATABASE_URL: "postgres://hesabu_app:${APP_DB_PASSWORD}@db:5432/hesabu"
+      PUBLIC_URL: "https://${DOMAIN}"
+      PORT: "4000"
+      TRUST_PROXY: "1"
+      # The app never needs the owner's password, so it does not get it.
+      OWNER_DB_PASSWORD: ""
+      BACKUP_PASSWORD: ""
+    depends_on: { migrate: { condition: service_completed_successfully } }
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 30s, timeout: 5s, retries: 3 }
+  migrate: # Brings the database up to date, then stops.
+    image: hesabu
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    command: ["node", "dist/db/migrate.js"]
+    environment:
+      DATABASE_URL: "postgres://hesabu_app:${APP_DB_PASSWORD}@db:5432/hesabu"
+      ADMIN_DATABASE_URL: "postgres://postgres:${OWNER_DB_PASSWORD}@db:5432/hesabu"
+    depends_on: { db: { condition: service_healthy } }
+  db:
+    image: postgres:16
+    restart: unless-stopped
+    environment: { POSTGRES_PASSWORD: "${OWNER_DB_PASSWORD}", POSTGRES_DB: hesabu }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d hesabu"], interval: 5s, retries: 30 }
+  backup: # One encrypted file a day in deploy/backups, copied online once deploy/online-backup.sh has been run.
+    build: { context: .., dockerfile: deploy/backup.Dockerfile }
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: postgres
+      PGDATABASE: hesabu
+      PGPASSWORD: "${OWNER_DB_PASSWORD}"
+      KEEP_DAYS: "${KEEP_DAYS:-14}"
+      BACKUP_PASSWORD: "${BACKUP_PASSWORD}"
+      BACKUP_REMOTE: "${BACKUP_REMOTE:-}"
+      BACKUP_PING_URL: "${BACKUP_PING_URL:-}"
+    volumes: ["./backups:/backups", "./rclone:/config"]
+    command: ["daily"]
+    depends_on: { db: { condition: service_healthy } }
+volumes: { db: {}, caddy: {} }

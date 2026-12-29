@@ -1,0 +1,341 @@
+/* Home: four figures, then the months beside what needs doing, then what is late beside the accounts. Nothing is said twice. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chips button {
+  padding: 6px 12px;
+  border-radius: 999px;
+  border-color: var(--line);
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--indigo);
+  text-align: left;
+}
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+.figures a {
+  display: grid;
+  gap: 4px;
+  padding: 20px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+}
+.figures a:hover {
+  border-color: var(--action);
+}
+.figures span {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.figures b {
+  font-size: 1.625rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+.home-row {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  margin-bottom: 24px;
+}
+.home-row:not(:has(> :nth-child(2))) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.home-row > * {
+  padding: 22px 24px;
+}
+.home-row h2 {
+  margin-bottom: 14px;
+}
+.home-row .chart h2 {
+  margin-bottom: 0;
+}
+.count {
+  display: inline-block;
+  min-width: 24px;
+  margin-left: 4px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: #e6e9f8;
+  color: var(--action) !important;
+  font-size: 0.8125rem;
+  text-align: center;
+}
+/* One thing to do on each row: what it is, with the reason under it. */
+.home-row .todo a {
+  position: relative;
+  display: grid;
+  gap: 0;
+  padding: 10px 28px 10px 10px;
+  margin: 0 -10px;
+}
+.home-row .todo a::after {
+  content: '';
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border: solid #9aa1bd;
+  border-width: 2px 2px 0 0;
+  transform: translateY(-50%) rotate(45deg);
+}
+.home-row .todo b {
+  font-weight: 600;
+}
+.home-row .todo a span {
+  font-size: 0.875rem;
+}
+.home-row .todo li + li {
+  border-top: 0;
+}
+.home-row .todo > .quiet {
+  margin: 6px 0 0 -8px;
+}
+.owing-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 24px 40px;
+}
+.owing {
+  display: grid;
+  gap: 12px;
+  align-content: start;
+}
+.owing h3 {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.share {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.share i {
+  min-width: 6px;
+}
+.share i:first-child {
+  border-radius: 4px 0 0 4px;
+}
+.share i:last-child {
+  border-radius: 0 4px 4px 0;
+}
+.share i:only-child {
+  border-radius: 4px;
+}
+.owing .ok {
+  background: #8e9be0;
+}
+.owing .mid {
+  background: #e08a2e;
+}
+.owing .old {
+  background: var(--bad);
+}
+.owing ul,
+.accounts ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.owing ul {
+  display: grid;
+  gap: 6px;
+  font-size: 0.9375rem;
+}
+.owing li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.owing li i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.owing li b {
+  margin-left: auto;
+  font-weight: 600;
+}
+.accounts a {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px;
+  margin: 0 -10px;
+  border-radius: var(--radius-small);
+  color: inherit;
+  font-weight: 500;
+  text-decoration: none;
+}
+.accounts a:hover {
+  background: #f3f5fc;
+}
+.accounts .num {
+  font-weight: 600;
+}
+@media (max-width: 1060px) {
+  .home-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 560px) {
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    margin-bottom: 16px;
+  }
+  .figures a {
+    padding: 14px;
+  }
+  .figures b {
+    font-size: 1.125rem;
+  }
+  .figures small,
+  .figures span {
+    font-size: 0.8125rem;
+  }
+  .home-row {
+    gap: 16px;
+    margin-bottom: 16px;
+  }
+  .home-row > * {
+    padding: 18px;
+  }
+  /* What needs doing comes before the chart on a phone. */
+  .home-row > .todo {
+    order: -1;
+  }
+}
+
+/* The month on the public page */
+.dates {
+  padding: clamp(44px, 6vw, 76px) 0;
+  border-top: 1px solid var(--line);
+}
+.dates ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(31, minmax(0, 1fr));
+  margin: 0 0 24px;
+  padding: 0;
+  border-bottom: 1px solid var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.dates li {
+  padding: 34px 0 6px;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+.dates li.due {
+  background: linear-gradient(#f2b632 0 5px, #1c2250 5px 6px, #e8623d 6px 9px, #1c2250 9px 10px, #35a7a0 10px 14px, #eef0fa 14px);
+  color: var(--indigo);
+  font-weight: 750;
+  font-size: 1rem;
+}
+.dates dl {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 24px;
+  margin: 0 0 18px;
+}
+.dates dt {
+  font-weight: 680;
+  font-size: 1.0625rem;
+}
+.dates dd {
+  margin: 2px 0 0;
+}
+@media (max-width: 760px) {
+  .dates ol {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    border: 0;
+    gap: 4px;
+  }
+  .dates li {
+    padding: 10px 0;
+    background: var(--page);
+  }
+  .dates li.due {
+    padding: 18px 0 2px;
+  }
+  .dates dl {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+}
+
+/* Small corrections shared by several pages */
+.log li.split > span {
+  display: block;
+}
+.report.aged th + th:not(.r),
+.report.aged td + td:not(.r) {
+  padding-left: 12px;
+}
+
+/* The money you have comes first, so it stands out from the rest. */
+.figures a:first-child {
+  background: var(--indigo);
+  border-color: var(--indigo);
+  color: #fff;
+}
+.figures a:first-child:hover {
+  background: #262e68;
+}
+.figures a:first-child :is(span, small) {
+  color: #cfd4f2;
+}
+.figures b {
+  font-variant-numeric: tabular-nums;
+}
+.figures b span {
+  color: inherit !important;
+  font-size: inherit;
+}
+.figures a {
+  align-content: center;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .rise {
+    animation: grow 0.5s cubic-bezier(0.2, 1, 0.3, 1) backwards;
+  }
+  .share {
+    animation: weave 0.7s cubic-bezier(0.3, 0, 0.1, 1);
+    transform-origin: left;
+  }
+  dialog[open],
+  .menu-list {
+    animation: open 0.16s ease-out;
+  }
+  dialog[open]::backdrop {
+    animation: shade 0.16s;
+  }
+  button:active:not(:disabled),
+  .button:active {
+    scale: 0.98;
+  }
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}
+@keyframes shade {
+  from {
+    opacity: 0;
+  }
+}

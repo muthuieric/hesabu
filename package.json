@@ -1,0 +1,26 @@
+{
+  "name": "hesabu",
+  "version": "0.10.0",
+  "private": true,
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "start": "npm start --prefix api",
+    "dev:api": "npm run dev --prefix api",
+    "dev:web": "npm run dev --prefix web",
+    "build": "npm run build --prefix web && npm run build --prefix api",
+    "migrate": "npm run migrate --prefix api",
+    "invite": "npm run invite --prefix api --",
+    "backup": "node scripts/backup.mjs now",
+    "restore": "node scripts/backup.mjs restore",
+    "reset-password": "npm run reset-password --prefix api --",
+    "turn-off-mfa": "npm run turn-off-mfa --prefix api --",
+    "seed": "npm run seed --prefix api",
+    "test": "npm test --prefix web && npm test --prefix api",
+    "format": "npx --yes prettier@3 --write \"api/src/**/*.ts\" \"api/test/*.mts\" \"web/src/**/*.{ts,tsx,css}\" \"web/test/*.mts\" \"web/*.ts\" \"scripts/*.mjs\""
+  },
+  "prettier": {
+    "printWidth": 140,
+    "singleQuote": true,
+    "trailingComma": "all"
+  }
+}

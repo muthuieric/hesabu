@@ -1,0 +1,9 @@
+Invented sample for trying the import,,,,,,
+Organization:,Sample Till,,,,,
+,,,,,,
+Receipt No.,Completion Time,Details,Transaction Status,Paid In,Withdrawn,Balance
+SMPLA00001,2026-12-20 09:14:02,Merchant payment from SAMPLE CUSTOMER ONE,Completed,"12,500.00",,"12,500.00"
+SMPLA00002,2026-12-20 11:40:51,Business payment to SAMPLE SUPPLIER,Completed,,"-3,000.00","9,500.00"
+SMPLA00002,2026-12-20 11:40:51,Business payment charge,Completed,,-23.00,"9,477.00"
+SMPLA00003,2026-12-21 08:02:10,Merchant payment from SAMPLE CUSTOMER TWO,Failed,"4,000.00",,"9,477.00"
+SMPLA00004,2026-12-21 17:25:33,Airtime purchase,Completed,,-500.00,"8,977.00"

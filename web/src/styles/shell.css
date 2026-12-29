@@ -1,0 +1,349 @@
+.shell {
+  display: grid;
+  grid-template-columns: 232px minmax(0, 1fr);
+  min-height: 100vh;
+}
+aside {
+  background: var(--indigo);
+  color: #fff;
+}
+aside .brand {
+  padding: 20px 20px 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 1.375rem;
+  font-weight: 750;
+  letter-spacing: -0.03em;
+}
+.wordmark svg {
+  width: 28px;
+  height: 28px;
+}
+.home-link {
+  text-decoration: none;
+}
+.org-logo {
+  display: grid;
+  place-items: center;
+  background: #fff;
+  border-radius: var(--radius-small);
+  padding: 8px 10px;
+}
+.org-logo img {
+  display: block;
+  max-width: 100%;
+  max-height: 44px;
+}
+.paper-logo {
+  display: block;
+  max-width: 220px;
+  max-height: 72px;
+  margin-bottom: 12px;
+}
+.settings .logo-form > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: center;
+}
+.logo-form > div > div {
+  flex: 1 1 260px;
+  display: grid;
+  gap: 10px;
+}
+.logo-box {
+  display: grid;
+  place-items: center;
+  width: 200px;
+  height: 100px;
+  padding: 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+.logo-box img {
+  max-width: 100%;
+  max-height: 76px;
+}
+.logo-box.none {
+  border-style: dashed;
+}
+.settings.one.broad {
+  grid-template-columns: minmax(0, 980px);
+}
+.broad form {
+  max-width: 640px;
+}
+.settings section > button {
+  justify-self: start;
+}
+.broad select {
+  min-width: 130px;
+}
+.roles td,
+.roles th {
+  white-space: nowrap;
+}
+.roles td {
+  color: var(--muted);
+}
+.roles td:first-child {
+  color: var(--ink);
+  font-weight: 650;
+}
+.roles .edit {
+  color: var(--good);
+  font-weight: 650;
+}
+.roles .view {
+  color: var(--ink);
+}
+.small-menu > button {
+  padding: 4px 10px;
+}
+.roles .small-menu .menu-list {
+  position: fixed;
+  top: auto;
+  right: 24px;
+  left: auto;
+}
+.levels {
+  border-top: 1px solid var(--line);
+}
+.levels > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 140px;
+  gap: 12px;
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+}
+.levels label {
+  font-weight: 600;
+}
+.levels small {
+  font-weight: 400;
+}
+.mfa-scan {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 20px;
+  align-items: center;
+}
+.mfa-scan > div {
+  flex: 1 1 200px;
+  display: grid;
+  gap: 8px;
+}
+.mfa-scan img {
+  border: 1px solid var(--line);
+}
+code {
+  font-family: ui-monospace, monospace;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.codes {
+  display: grid;
+  gap: 14px;
+  justify-items: start;
+}
+.codes ul {
+  display: grid;
+  grid-template-columns: repeat(2, auto);
+  gap: 6px 28px;
+  list-style: none;
+  margin: 0;
+  padding: 14px 18px;
+  background: #fff;
+  border: 1px solid var(--line);
+}
+.gate-box {
+  background: #fff;
+  padding: 32px;
+  width: min(420px, 100%);
+  display: grid;
+  gap: 16px;
+}
+.gate .gate-box form {
+  padding: 0;
+  width: auto;
+}
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+aside .side {
+  position: sticky;
+  top: 0;
+  padding: 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  height: calc(100vh - 78px);
+  max-height: calc(100vh - 78px);
+  overflow-y: auto;
+}
+aside select {
+  background: #2a3168;
+  color: #fff;
+  border-color: #4a5290;
+}
+aside nav {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+aside nav a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  color: #e6e8f7;
+  text-decoration: none;
+  border-radius: var(--radius-small);
+}
+aside nav a:hover {
+  background: #2a3168;
+}
+aside nav a.active {
+  background: #fff;
+  color: var(--indigo);
+  font-weight: 650;
+}
+aside .foot {
+  margin-top: auto;
+}
+.find-small {
+  display: none;
+}
+.find {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  background: none;
+  border-color: #4a5290;
+  color: #cdd2f1;
+  font-weight: 500;
+  text-align: left;
+}
+.find kbd {
+  margin-left: auto;
+  font: inherit;
+  font-size: 0.75rem;
+  color: #aeb5dc;
+}
+.who {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 12px 10px 0;
+  border-top: 1px solid #3b4380;
+  font-size: 0.875rem;
+}
+.who .link {
+  color: #cdd2f1;
+}
+
+.menu {
+  position: relative;
+}
+.menu > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.menu-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 210px;
+  padding: 6px;
+  background: #fff;
+  color: var(--ink);
+  border: 1px solid #b9bfd6;
+  border-radius: var(--radius);
+  box-shadow: 0 10px 28px rgb(28 34 80 / 0.22);
+  display: grid;
+}
+.menu.right .menu-list {
+  left: auto;
+  right: 0;
+}
+.menu-list a,
+.menu-list button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: none;
+  color: inherit;
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+}
+.menu-list a:hover,
+.menu-list button:hover:not(:disabled) {
+  background: #eef0fa;
+}
+.menu-list .late {
+  color: var(--bad);
+}
+aside .new > button {
+  width: 100%;
+  justify-content: center;
+  background: #f2b632;
+  border-color: #f2b632;
+  color: var(--indigo);
+  font-weight: 700;
+}
+aside .new .menu-list {
+  width: 100%;
+}
+
+.section-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid var(--line);
+  margin: -8px 0 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.section-tabs a {
+  padding: 8px 0 10px;
+  color: var(--muted);
+  text-decoration: none;
+  font-weight: 600;
+  white-space: nowrap;
+  border-bottom: 3px solid transparent;
+}
+.section-tabs a:hover {
+  color: var(--ink);
+}
+.section-tabs a.active {
+  color: var(--indigo);
+  border-color: var(--action);
+}
+.section-tabs a:focus-visible {
+  outline-offset: -3px;
+}
+.back {
+  margin: -6px 0 12px;
+  font-size: 0.9375rem;
+}

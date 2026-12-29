@@ -1,0 +1,9 @@
+# PostgreSQL for development. Only reachable from this computer.
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_PASSWORD: change-me-admin, POSTGRES_DB: hesabu }
+    ports: ["127.0.0.1:${HESABU_DB_PORT:-5433}:5432"]
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d hesabu"], interval: 2s, retries: 30 }
+volumes: { db: {} }

@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	reverse_proxy app:4000
+	header -Server
+	request_body {
+		max_size 6MB
+	}
+}

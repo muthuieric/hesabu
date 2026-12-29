@@ -1,0 +1,92 @@
+:root {
+  --radius: 12px;
+  --radius-small: 8px;
+  --indigo: #1c2250;
+  --action: #3a49b8;
+  --action-dark: #2b378f;
+  --ink: #1a1d2e;
+  --muted: #5b6078;
+  --line: #dcdfea;
+  --page: #f3f5fa;
+  --white: #fff;
+  --in: #3a49b8;
+  --out: #d9742b;
+  --good: #1a6b4a;
+  --bad: #b3261e;
+  --warn: #8a5300;
+  font-family: 'Hanken Grotesk Variable', system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--page);
+  color-scheme: light;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+}
+h1,
+h2,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+h2 {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+/* Links are known by their colour and weight. The line appears only when you point at one. */
+a {
+  color: var(--action);
+  font-weight: 550;
+  text-decoration: none;
+  text-underline-offset: 3px;
+}
+:where(a):hover {
+  text-decoration: underline;
+}
+small {
+  display: block;
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.muted {
+  color: var(--muted);
+}
+.r {
+  text-align: right;
+}
+.num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.neg {
+  color: var(--bad);
+}
+.nowrap {
+  white-space: nowrap;
+}
+:focus-visible {
+  outline: 3px solid #f2b632;
+  outline-offset: 2px;
+}
+
+/* The one decorative element: a woven kikoy border. */
+.kikoy {
+  height: 10px;
+  background: linear-gradient(#f2b632 0 3px, var(--indigo) 3px 4px, #e8623d 4px 6px, var(--indigo) 6px 7px, #35a7a0 7px);
+}
