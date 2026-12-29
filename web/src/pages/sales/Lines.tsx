@@ -1,6 +1,7 @@
 import { ReactNode, useMemo, useState } from 'react';
-import { useHas, useOrg } from '../../components/ui';
+import { Cross, useHas, useOrg } from '../../components/ui';
 import { Decimal, isNumber, money, trim, useGet } from '../../lib/api';
+import { t as say } from '../../lib/i18n';
 export interface Line {
   key: number;
   description: string;
@@ -118,18 +119,17 @@ export function Lines({
   return (
     <>
       <div className="scroll">
-        <table className="lines">
+        <table className="lines bill-lines">
           <thead>
             <tr>
-              {items.length > 0 && <th>Product</th>}
+              {items.length > 0 && <th className="w-item">Product</th>}
               <th>Description</th>
-              <th>Account</th>
-              <th className="r">Quantity</th>
-              <th className="r">Price before VAT</th>
-              {discounts && <th className="r">Discount, %</th>}
-              <th>VAT</th>
-              <th className="r">Amount</th>
-              <th>
+              <th className="r w-qty">Quantity</th>
+              <th className="r w-price">Price before VAT</th>
+              {discounts && <th className="r w-qty">Discount, %</th>}
+              <th className="w-vat">VAT</th>
+              <th className="r w-price">Amount</th>
+              <th className="w-x">
                 <span className="sr">Remove</span>
               </th>
             </tr>
@@ -138,7 +138,7 @@ export function Lines({
             {lines.map((l, i) => (
               <tr key={l.key}>
                 {items.length > 0 && (
-                  <td>
+                  <td className="l-item" data-l={say('Product')}>
                     <select aria-label={`Line ${i + 1} product`} value={l.itemId} onChange={(e) => pick(l.key, e.target.value)}>
                       <option value="">None</option>
                       {items.map((x) => (
@@ -150,7 +150,7 @@ export function Lines({
                     </select>
                   </td>
                 )}
-                <td>
+                <td className="l-what" data-l={say('Description')}>
                   <input
                     aria-label={`Line ${i + 1} description`}
                     value={l.description}
@@ -174,12 +174,12 @@ export function Lines({
                       />
                     </span>
                   )}
-                </td>
-                <td>
                   {buying && items.find((x) => x.id === l.itemId)?.kind === 'stock' ? (
-                    'Stock'
+                    <small>Goes into stock</small>
                   ) : (
                     <select
+                      className="line-account"
+                      title="The account this is recorded under"
                       aria-label={`Line ${i + 1} account`}
                       value={l.accountId}
                       required
@@ -193,7 +193,7 @@ export function Lines({
                     </select>
                   )}
                 </td>
-                <td>
+                <td data-l={say('Quantity')}>
                   <input
                     className="r"
                     aria-label={`Line ${i + 1} quantity`}
@@ -205,7 +205,7 @@ export function Lines({
                     onChange={(e) => patch(l.key, { quantity: e.target.value })}
                   />
                 </td>
-                <td>
+                <td data-l={say('Price before VAT')}>
                   <input
                     className="r"
                     aria-label={`Line ${i + 1} price`}
@@ -218,7 +218,7 @@ export function Lines({
                   />
                 </td>
                 {discounts && (
-                  <td>
+                  <td data-l={say('Discount, %')}>
                     <input
                       className="r short"
                       aria-label={`Line ${i + 1} discount, %`}
@@ -230,7 +230,7 @@ export function Lines({
                     />
                   </td>
                 )}
-                <td>
+                <td data-l={say('VAT')}>
                   <select
                     aria-label={`Line ${i + 1} VAT`}
                     value={l.taxRateId}
@@ -244,16 +244,19 @@ export function Lines({
                     <option value="">No VAT</option>
                   </select>
                 </td>
-                <td className="r num">{money(totals.each[i].net.toFixed(2))}</td>
-                <td>
+                <td className="r num l-sum" data-l={say('Amount')}>
+                  {money(totals.each[i].net.toFixed(2))}
+                </td>
+                <td className="l-x">
                   <button
                     type="button"
-                    className="quiet"
+                    title="Remove"
+                    className="quiet cross"
                     disabled={lines.length === 1}
                     aria-label={`Remove line ${i + 1}`}
                     onClick={() => setLines(lines.filter((x) => x.key !== l.key))}
                   >
-                    Remove
+                    <Cross />
                   </button>
                 </td>
               </tr>

@@ -90,7 +90,7 @@ export function Products() {
                     <NoMatch list={list} />
                   ) : (
                     <div className="scroll">
-                      <table>
+                      <table className="cards">
                         <thead>
                           <tr>
                             <Th list={list} k="name">
@@ -119,20 +119,20 @@ export function Products() {
                               low = stock && i.is_active && Number(i.quantity) <= Number(i.reorder_level);
                             return (
                               <tr key={i.id}>
-                                <td>
+                                <td className="c-top">
                                   {i.name} {!i.is_active && <Badge s={['Off', 'plain']} />}
                                   <small>{i.sku}</small>
                                 </td>
-                                <td>{stock ? 'Stock' : 'Service'}</td>
-                                <td className="r">
+                                <td className="c-a">{stock ? 'Stock' : 'Service'}</td>
+                                <td className="r c-amt">
                                   <Money v={i.sale_price} />
                                 </td>
-                                <td className="r num">
+                                <td className="r num c-st">
                                   {stock && trim(i.quantity)}
                                   {low && <small className="late">{Number(i.quantity) ? 'Running low' : 'Out of stock'}</small>}
                                 </td>
-                                <td className="r">{stock && <Money v={i.value} />}</td>
-                                <td className="r nowrap">
+                                <td className="r c-no">{stock && <Money v={i.value} />}</td>
+                                <td className="r nowrap c-act">
                                   {stock && (
                                     <button className="quiet" onClick={() => setOpen({ what: 'history', i })}>
                                       History

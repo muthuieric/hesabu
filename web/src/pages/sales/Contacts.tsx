@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Dialog, Empty, LinkButton, Load, Money, Page, Pager, Problem, Text, useCanEdit } from '../../components/ui';
+import { Dialog, Empty, Load, Money, Page, Pager, Problem, Text, useCanEdit } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
-import { api, date, today, useGet, useSend } from '../../lib/api';
+import { api, date, tell, today, useGet, useSend } from '../../lib/api';
 
 type Kind = 'customer' | 'supplier';
-export function EditContact({ kind, c, onClose }: { kind: Kind; c?: any; onClose: () => void }) {
+export function EditContact({ kind, c, onClose, saved }: { kind: Kind; c?: any; onClose: () => void; saved?: (id: string) => void }) {
   const [f, setF] = useState({
     name: c?.name ?? '',
     email: c?.email ?? '',
@@ -18,7 +18,14 @@ export function EditContact({ kind, c, onClose }: { kind: Kind; c?: any; onClose
   const [quiet, setQuiet] = useState<boolean>(c?.no_reminders ?? false),
     body = { ...f, creditLimit: f.creditLimit.trim() || null, noReminders: quiet };
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
-  const send = useSend(() => (c ? api('PUT', `/contacts/${c.id}`, body) : api('POST', '/contacts', { ...body, kind })), onClose);
+  const send = useSend(
+    () => (c ? api('PUT', `/contacts/${c.id}`, body) : api('POST', '/contacts', { ...body, kind })),
+    (r) => {
+      tell(kind === 'customer' ? 'Customer saved' : 'Supplier saved');
+      if (!c) saved?.(r.id);
+      onClose();
+    },
+  );
   return (
     <Dialog title={c ? `Edit ${kind}` : `New ${kind}`} onClose={onClose}>
       <form
@@ -112,7 +119,7 @@ export function Contacts({ kind }: { kind: Kind }) {
                     <NoMatch list={list} />
                   ) : (
                     <div className="scroll">
-                      <table>
+                      <table className="cards">
                         <thead>
                           <tr>
                             <Th list={list} k="name">
@@ -138,27 +145,27 @@ export function Contacts({ kind }: { kind: Kind }) {
                         <tbody>
                           {a.rows.map((c) => (
                             <tr key={c.id}>
-                              <td>
+                              <td className="c-top">
                                 <Link to={`/${kind}s/${c.id}`}>{c.name}</Link>
                                 {c.follow_up && (
                                   <small className={c.follow_up <= today() ? 'late' : ''}>Follow up {date(c.follow_up)}</small>
                                 )}
                               </td>
-                              <td>{c.phone}</td>
-                              <td>{c.email}</td>
-                              <td>{c.tax_pin}</td>
-                              <td className="r">
+                              <td className="c-a">{c.phone}</td>
+                              <td className="c-no">{c.email}</td>
+                              <td className="c-no">{c.tax_pin}</td>
+                              <td className="r c-amt">
                                 <Money v={c.balance} />
                               </td>
-                              <td className="r nowrap">
+                              <td className="r nowrap c-act">
                                 {edit && (
                                   <>
                                     <button className="quiet" onClick={() => setEditing(c)}>
                                       Edit
                                     </button>{' '}
-                                    <LinkButton to={`/${customer ? 'invoices' : 'bills'}/new?contact=${c.id}`}>
-                                      New {customer ? 'invoice' : 'bill'}
-                                    </LinkButton>
+                                    <Link className="button quiet" to={`/${customer ? 'invoices' : 'bills'}/new?contact=${c.id}`}>
+                                      {customer ? 'New invoice' : 'New bill'}
+                                    </Link>
                                   </>
                                 )}
                               </td>

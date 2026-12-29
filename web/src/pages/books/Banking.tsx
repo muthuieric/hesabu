@@ -12,7 +12,7 @@ export function Banking() {
       <Load q={q}>
         {(rows) => (
           <div className="scroll">
-            <table>
+            <table className="cards">
               <thead>
                 <tr>
                   <th>Account</th>
@@ -25,10 +25,10 @@ export function Banking() {
               <tbody>
                 {rows.map((a) => (
                   <tr key={a.id}>
-                    <td>
+                    <td className="c-top">
                       <Link to={`/banking/${a.id}`}>{a.name}</Link>
                     </td>
-                    <td>
+                    <td className="c-more">
                       {a.unmatched ? (
                         <b>
                           {a.unmatched} {a.unmatched === 1 ? 'line' : 'lines'}
@@ -39,9 +39,9 @@ export function Banking() {
                         'No statement yet'
                       )}
                     </td>
-                    <td>{a.last_line && date(a.last_line)}</td>
-                    <td>{a.reconciled_to ? date(a.reconciled_to) : 'Never'}</td>
-                    <td className="r">
+                    <td className="c-no">{a.last_line && date(a.last_line)}</td>
+                    <td className="c-no">{a.reconciled_to ? date(a.reconciled_to) : 'Never'}</td>
+                    <td className="r c-amt">
                       <Money v={a.balance} />
                     </td>
                   </tr>

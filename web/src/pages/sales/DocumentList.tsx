@@ -1,9 +1,13 @@
 import { Link, useNavigate } from 'react-router-dom';
-import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
+import { Filters, Chips, NoMatch, Th, useList } from '../../components/list';
 import { Badge, docStatus, Empty, LinkButton, Load, Money, Page, Pager, useCanEdit, useOrg } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
-import { date, today, useGet } from '../../lib/api';
+import { date, daysTo, today, useGet } from '../../lib/api';
 import { BUYING, FILTERS, Kind, PATH, T } from './document-kinds';
+export const late = (due: string) => {
+  const n = -daysTo(due);
+  return `${n} ${n === 1 ? 'day' : 'days'} late`;
+};
 export function DocumentList({ kind }: { kind: Kind }) {
   const t = T[kind],
     org = useOrg(),
@@ -26,9 +30,8 @@ export function DocumentList({ kind }: { kind: Kind }) {
         </>
       }
     >
-      <Filters key={kind} list={list} find={`Number, ${t.contact.toLowerCase()}, reference or amount`} dates>
-        <Pick list={list} k="status" label="Show" all="All" options={FILTERS[kind].slice(1)} />
-      </Filters>
+      <Chips list={list} k="status" label="Show" options={FILTERS[kind]} />
+      <Filters key={kind} list={list} find={`Number, ${t.contact.toLowerCase()}, reference or amount`} dates />
       <Load q={q}>
         {(d) =>
           d.rows.length === 0 ? (
@@ -40,7 +43,7 @@ export function DocumentList({ kind }: { kind: Kind }) {
           ) : (
             <>
               <div className="scroll">
-                <table className="rows">
+                <table className="rows cards">
                   <thead>
                     <tr>
                       <Th list={list} k="number" date>
@@ -71,22 +74,27 @@ export function DocumentList({ kind }: { kind: Kind }) {
                   <tbody>
                     {d.rows.map((r: any) => (
                       <tr key={r.id} onClick={() => nav(`${PATH[kind]}/${r.id}`)}>
-                        <td>
+                        <td className="c-a">
                           <Link to={`${PATH[kind]}/${r.id}`} onClick={(e) => e.stopPropagation()}>
                             {r.number ?? 'Draft'}
                           </Link>
                         </td>
-                        <td>{r.contact}</td>
-                        <td>{date(r.issue_date)}</td>
-                        {t.due && <td>{date(r.due_date)}</td>}
-                        <td>
+                        <td className="c-top">{r.contact}</td>
+                        <td className="c-b">{date(r.issue_date)}</td>
+                        {t.due && (
+                          <td className="c-no">
+                            {date(r.due_date)}
+                            {docStatus(r)[0] === 'Overdue' && <small className="late">{late(r.due_date)}</small>}
+                          </td>
+                        )}
+                        <td className="c-st">
                           <Badge s={docStatus(r)} />
                         </td>
-                        <td className="r">
+                        <td className="r c-amt">
                           <Money v={r.total} />
                           {r.currency !== org.currency && <small>{r.currency}</small>}
                         </td>
-                        {t.left && <td className="r">{r.status === 'posted' ? <Money v={r.balance} /> : ''}</td>}
+                        {t.left && <td className="r c-no">{r.status === 'posted' ? <Money v={r.balance} /> : ''}</td>}
                       </tr>
                     ))}
                   </tbody>

@@ -18,7 +18,7 @@ import {
   useCanEdit,
   VoidDialog,
 } from '../../components/ui';
-import { api, date, download, shrink, today, upload, useGet, useSend } from '../../lib/api';
+import { api, date, download, isWaiting, shrink, tell, today, upload, useGet, useSend } from '../../lib/api';
 
 function New({ onClose }: { onClose: () => void }) {
   const accounts = useAccounts(),
@@ -92,7 +92,10 @@ function New({ onClose }: { onClose: () => void }) {
         locationId: f.locationId || null,
         fileIds: file ? [file.id] : [],
       }),
-    onClose,
+    (r) => {
+      if (!isWaiting(r)) tell('Expense recorded');
+      onClose();
+    },
   );
   return (
     <Dialog title="Record expense" onClose={onClose}>
@@ -161,10 +164,15 @@ function New({ onClose }: { onClose: () => void }) {
             maxLength={60}
             hint="KRA may refuse the cost without one."
           />
-          <Text label="Their KRA PIN" value={f.supplierPin} set={set('supplierPin')} maxLength={20} />
-          <ProjectSelect value={f.projectId} set={set('projectId')} />
-          <BranchSelect value={f.locationId} set={set('locationId')} />
         </div>
+        <details>
+          <summary>More details</summary>
+          <div className="grid2">
+            <Text label="Their KRA PIN" value={f.supplierPin} set={set('supplierPin')} maxLength={20} />
+            <ProjectSelect value={f.projectId} set={set('projectId')} />
+            <BranchSelect value={f.locationId} set={set('locationId')} />
+          </div>
+        </details>
         <Problem error={send.error} />
         <div className="form-actions">
           <button className="primary" disabled={send.isPending || add.isPending || read.isPending}>
@@ -209,7 +217,7 @@ export function Expenses() {
           ) : (
             <>
               <div className="scroll">
-                <table>
+                <table className="cards">
                   <thead>
                     <tr>
                       <Th list={list} k="number" date>
@@ -241,9 +249,9 @@ export function Expenses() {
                   <tbody>
                     {d.rows.map((e: any) => (
                       <tr key={e.id}>
-                        <td>{e.number}</td>
-                        <td>{date(e.expense_date)}</td>
-                        <td>
+                        <td className="c-a">{e.number}</td>
+                        <td className="c-b">{date(e.expense_date)}</td>
+                        <td className="c-top">
                           {e.payee}
                           {e.description && <small>{e.description}</small>}
                           {e.project && <small>{e.project}</small>}
@@ -254,15 +262,15 @@ export function Expenses() {
                             </button>
                           ))}
                         </td>
-                        <td>{e.account}</td>
-                        <td>{e.paid_from}</td>
-                        <td className="r">
+                        <td className="c-more">{e.account}</td>
+                        <td className="c-no">{e.paid_from}</td>
+                        <td className="r c-no">
                           <Money v={e.tax} />
                         </td>
-                        <td className="r">
+                        <td className="r c-amt">
                           <Money v={e.total} />
                         </td>
-                        <td className="r">
+                        <td className="r c-st">
                           {e.status === 'void' ? (
                             <Badge s={['Void', 'plain']} />
                           ) : (

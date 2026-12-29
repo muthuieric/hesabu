@@ -18,7 +18,7 @@ import {
   useOrg,
   VoidDialog,
 } from '../../components/ui';
-import { api, date, Decimal, isNumber, money, today, useGet, useSend } from '../../lib/api';
+import { api, date, Decimal, isNumber, isWaiting, money, tell, today, useGet, useSend } from '../../lib/api';
 
 type Kind = 'received' | 'made';
 export function Payments({ kind }: { kind: Kind }) {
@@ -58,7 +58,7 @@ export function Payments({ kind }: { kind: Kind }) {
           ) : (
             <>
               <div className="scroll">
-                <table>
+                <table className="cards">
                   <thead>
                     <tr>
                       <Th list={list} k="number" date>
@@ -88,21 +88,21 @@ export function Payments({ kind }: { kind: Kind }) {
                   <tbody>
                     {d.rows.map((p: any) => (
                       <tr key={p.id}>
-                        <td>{p.number}</td>
-                        <td>{date(p.payment_date)}</td>
-                        <td>{p.contact}</td>
-                        <td>{p.documents}</td>
-                        <td>
+                        <td className="c-a">{p.number}</td>
+                        <td className="c-b">{date(p.payment_date)}</td>
+                        <td className="c-top">{p.contact}</td>
+                        <td className="c-more">{p.documents}</td>
+                        <td className="c-no">
                           {METHODS.find((m) => m[0] === p.method)?.[1]} {p.reference}
                         </td>
-                        <td>{p.account}</td>
-                        <td className="r">
+                        <td className="c-no">{p.account}</td>
+                        <td className="r c-amt">
                           <Money v={p.amount} />
                           {/[1-9]/.test(p.wht + p.vat_withheld) && (
                             <small>plus {money(new Decimal(p.wht).plus(p.vat_withheld).toFixed(2))} tax withheld</small>
                           )}
                         </td>
-                        <td className="r">
+                        <td className="r c-st">
                           {p.status === 'void' ? (
                             <Badge s={['Void', 'plain']} />
                           ) : (
@@ -226,7 +226,10 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
         reference,
         allocations: chosen,
       }),
-    () => nav(first ? `${k.path}/${first}` : `/payments/${k.back}`, { replace: true }),
+    (r) => {
+      if (!isWaiting(r)) tell(kind.startsWith('refund') ? 'Refund recorded' : 'Payment recorded');
+      nav(first ? `${k.path}/${first}` : `/payments/${k.back}`, { replace: true });
+    },
   );
   return (
     <Page title={k.title}>
@@ -237,7 +240,7 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
           send.mutate(undefined);
         }}
       >
-        <div className="grid4">
+        <section className="editor-top">
           <Select
             label={k.contact === 'customer' ? 'Customer' : 'Supplier'}
             value={contact}
@@ -276,7 +279,7 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
               hint="Use the rate your bank gave you."
             />
           )}
-        </div>
+        </section>
         {!contact ? (
           <p className="muted">Choose a {k.contact} to see what is open.</p>
         ) : (
@@ -287,7 +290,7 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
               ) : (
                 <>
                   <div className="scroll">
-                    <table className="lines">
+                    <table className="lines pay-lines">
                       <thead>
                         <tr>
                           <th>{k.word}</th>
@@ -410,7 +413,7 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
           </Load>
         )}
         <Problem error={send.error} />
-        <div className="form-actions">
+        <div className="form-actions save-bar">
           <button className="primary" disabled={send.isPending || chosen.length === 0 || !okTax}>
             {kind.startsWith('refund') ? 'Record refund' : 'Record payment'}
           </button>

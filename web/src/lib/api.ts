@@ -129,6 +129,11 @@ export const useGet = <T = any>(path: string | null, list = false) => {
 /** An action above the owner's limit gives this back instead of being done. The app then says so at the top of the page. */
 export const isWaiting = (r: unknown) => (r as { waiting?: boolean } | null)?.waiting === true;
 
+/** A short confirmation at the edge of the screen, for things whose result is not plain to see. */
+export const tell = (text: string) => window.dispatchEvent(new CustomEvent('hesabu:tell', { detail: text }));
+/** Whole days from today until a date. Below zero means it has passed. */
+export const daysTo = (s: string) => Math.round((Date.parse(s.slice(0, 10)) - Date.parse(today())) / 86_400_000);
+
 /** Any change can affect many screens (balances, reports), so everything reloads after one. */
 export const useSend = <V, R = any>(send: (v: V) => Promise<R>, done?: (r: R) => void) =>
   useMutation({

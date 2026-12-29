@@ -6,7 +6,7 @@ import { Search } from '../components/Search';
 import { findSection, Icon, newFor, Section, sectionsFor } from '../components/nav';
 import { Dialog, Menu, OrgContext, Problem } from '../components/ui';
 import { api, OrgInfo, queryClient, useGet, useSend } from '../lib/api';
-import { language, setLanguage } from '../lib/i18n';
+import { language, setLanguage, t as say } from '../lib/i18n';
 import { AppRoutes } from './AppRoutes';
 import { Invitation, Me, signOut } from './session';
 /** The frame around every page: the menu, search, the assistant and the business switcher. */
@@ -23,6 +23,8 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
     setSheet(false);
     setFinding(false);
     window.scrollTo(0, 0);
+    // On a phone the tab someone is on may be past the edge.
+    document.querySelector('.section-tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [loc.pathname, loc.search]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -117,14 +119,16 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
                   {create}
                 </Menu>
               )}
-              <button className="find" onClick={() => setFinding(true)}>
-                <Icon name="search" />
-                Search<kbd>Ctrl K</kbd>
-              </button>
-              <button className="find" onClick={() => chat.show()}>
-                <Icon name="chat" />
-                Ask Hesabu
-              </button>
+              <div className="finds">
+                <button className="find" title="Ctrl K" onClick={() => setFinding(true)}>
+                  <Icon name="search" />
+                  Search
+                </button>
+                <button className="find" aria-label="Ask Hesabu" onClick={() => chat.show()}>
+                  <Icon name="chat" />
+                  Ask
+                </button>
+              </div>
               <nav aria-label="Main">{main.map(link)}</nav>
               <nav aria-label="Settings" className="foot">
                 {link(settings)}
@@ -213,6 +217,7 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
             </Dialog>
           )}
           <AssistantPanel chat={chat} />
+          <Told />
           {finding && <Search sections={sections} create={making} onClose={() => setFinding(false)} />}
         </div>
       </AssistantContext.Provider>
@@ -220,6 +225,33 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
   );
 }
 
+/** Says that something was done, for a few seconds. */
+function Told() {
+  const [said, setSaid] = useState<{ text: string; n: number } | null>(null);
+  useEffect(() => {
+    let n = 0;
+    const on = (e: Event) => setSaid({ text: (e as CustomEvent<string>).detail, n: ++n });
+    window.addEventListener('hesabu:tell', on);
+    return () => window.removeEventListener('hesabu:tell', on);
+  }, []);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(null), 4000);
+    return () => clearTimeout(t);
+  }, [said]);
+  return (
+    <div className="told" role="status">
+      {said && (
+        <p key={said.n}>
+          <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+            <path d="M4.500 10.500 8.500 14.500 15.500 6" />
+          </svg>
+          {say(said.text)}
+        </p>
+      )}
+    </div>
+  );
+}
 /** Shown after something above the limit was sent for approval instead of done. */
 function SentForApproval() {
   const [on, setOn] = useState(false),

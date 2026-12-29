@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { monthRange, today } from '../lib/api';
+import { t as say } from '../lib/i18n';
 import { Field, rowsPerPage, Select } from './ui';
 
 /**
@@ -97,7 +98,8 @@ export function Filters({ list, find, dates = false, children }: { list: List; f
     to = list.get('to');
   const periods = PERIODS(),
     match = periods.find((p) => p[2] === from && p[3] === to)?.[0] ?? (from || to ? 'own' : 'any'),
-    [own, setOwn] = useState(false);
+    [own, setOwn] = useState(false),
+    [more, setMore] = useState(false);
   useEffect(() => {
     if (q !== sent.current) {
       sent.current = q;
@@ -119,29 +121,38 @@ export function Filters({ list, find, dates = false, children }: { list: List; f
         <label htmlFor="find">Search</label>
         <input id="find" type="search" value={text} maxLength={80} placeholder={find} onChange={(e) => setText(e.target.value)} />
       </div>
-      {children}
-      {dates && (
-        <Select
-          label="Dates"
-          value={custom ? 'own' : match}
-          set={(v) => {
-            const p = periods.find((x) => x[0] === v);
-            setOwn(v === 'own');
-            if (v !== 'own') list.set({ from: p?.[2] ?? '', to: p?.[3] ?? '' });
-          }}
-          options={[['any', 'Any date'], ...periods.map((p) => [p[0], p[1]] as [string, string]), ['own', 'Choose dates…']]}
-        />
+      {(children || dates) && (
+        <button type="button" className={`filters-toggle${list.filtered ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}>
+          Filters
+        </button>
       )}
-      {custom && (
-        <>
-          <Field label="From">
-            {(id) => <input id={id} type="date" value={from} max={to || undefined} onChange={(e) => list.set({ from: e.target.value })} />}
-          </Field>
-          <Field label="To">
-            {(id) => <input id={id} type="date" value={to} min={from || undefined} onChange={(e) => list.set({ to: e.target.value })} />}
-          </Field>
-        </>
-      )}
+      <div className={`filters-more${more ? ' open' : ''}`}>
+        {children}
+        {dates && (
+          <Select
+            label="Dates"
+            value={custom ? 'own' : match}
+            set={(v) => {
+              const p = periods.find((x) => x[0] === v);
+              setOwn(v === 'own');
+              if (v !== 'own') list.set({ from: p?.[2] ?? '', to: p?.[3] ?? '' });
+            }}
+            options={[['any', 'Any date'], ...periods.map((p) => [p[0], p[1]] as [string, string]), ['own', 'Choose dates…']]}
+          />
+        )}
+        {custom && (
+          <>
+            <Field label="From">
+              {(id) => (
+                <input id={id} type="date" value={from} max={to || undefined} onChange={(e) => list.set({ from: e.target.value })} />
+              )}
+            </Field>
+            <Field label="To">
+              {(id) => <input id={id} type="date" value={to} min={from || undefined} onChange={(e) => list.set({ to: e.target.value })} />}
+            </Field>
+          </>
+        )}
+      </div>
       {(list.filtered || custom) && (
         <button
           type="button"
@@ -173,6 +184,16 @@ export const Pick = ({
   all: string;
   options: [string, string][];
 }) => <Select label={label} value={list.get(k)} set={(v) => list.set({ [k]: v })} required={false} placeholder={all} options={options} />;
+/** The filter people use most, with every choice in view and one press away. */
+export const Chips = ({ list, k, label, options }: { list: List; k: string; label: string; options: [string, string][] }) => (
+  <div className="segments" role="group" aria-label={label}>
+    {options.map(([v, l]) => (
+      <button key={v} type="button" aria-pressed={list.get(k) === v} onClick={() => list.set({ [k]: v })}>
+        {say(l)}
+      </button>
+    ))}
+  </div>
+);
 export const NoMatch = ({ list }: { list: List }) => (
   <div className="empty">
     Nothing matches.{' '}

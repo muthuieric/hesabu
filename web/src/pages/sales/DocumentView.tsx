@@ -16,11 +16,41 @@ import {
   VoidDialog,
 } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
-import { api, date, download, money, trim, useGet, useSend } from '../../lib/api';
+import { api, date, daysTo, download, isWaiting, money, tell, trim, useGet, useSend } from '../../lib/api';
 import { EtimsDialog } from '../tax/Etims';
 import { ConvertDialog, CreditDialog, EmailDialog, Files, MpesaDialog, RemindDialog, ShareDialog } from './document-dialogs';
+import { late } from './DocumentList';
 import { BUYING, CREDITS, Kind, PATH, some, T } from './document-kinds';
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+/** The answer to the first question anyone has: how much is left, and by when. */
+function Owed({ d, kind }: { d: any; kind: Kind }) {
+  const left = some(d.balance),
+    n = daysTo(d.due_date),
+    part = Number(d.amount_paid) / Number(d.total);
+  return (
+    <section className={`owed noprint${left ? (n < 0 ? ' is-late' : '') : ' is-paid'}`}>
+      <h2>{!left ? 'Paid in full' : kind === 'invoice' ? 'Customer owes you' : 'You owe'}</h2>
+      <p className="owed-sum num">
+        <small>{d.currency}</small> {money(left ? d.balance : d.total)}
+      </p>
+      {left && some(d.amount_paid) && (
+        <>
+          <div className="owed-bar" aria-hidden>
+            <i style={{ width: `${Math.min(100, part * 100)}%` }} />
+          </div>
+          <p className="muted">
+            {money(d.amount_paid)} of {money(d.total)} paid
+          </p>
+        </>
+      )}
+      {left && (
+        <p className={n < 0 ? 'late' : 'muted'}>
+          {n < 0 ? late(d.due_date) : n === 0 ? 'Due today' : n === 1 ? 'Due tomorrow' : `Due in ${n} days`}
+        </p>
+      )}
+    </section>
+  );
+}
 export function DocumentView({ kind }: { kind: Kind }) {
   const { id } = useParams();
   const t = T[kind],
@@ -31,7 +61,11 @@ export function DocumentView({ kind }: { kind: Kind }) {
     books = useCanSee('accounting');
   const [open, setOpen] = useState<'' | 'void' | 'email' | 'convert' | 'credit' | 'mpesa' | 'etims' | 'remind' | 'share'>(''),
     [undo, setUndo] = useState<any>(null);
-  const act = useSend((what: string) => api('POST', `/documents/${id}/${what}`));
+  const act = useSend(async (what: string) => {
+    const r = await api('POST', `/documents/${id}/${what}`);
+    if (what === 'post' && !isWaiting(r)) tell(`${t.one[0].toUpperCase()}${t.one.slice(1)} ${t.post === 'Issue' ? 'issued' : 'posted'}`);
+    return r;
+  });
   const pdf = useSend((name: string) => download(`/documents/${id}/pdf`, name));
   const note = useSend((name: string) => download(`/documents/${id}/delivery-note`, name));
   const mpesa = useGet(edit && kind === 'invoice' ? '/mpesa/settings' : null),
@@ -203,7 +237,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
       <Problem error={act.error ?? pdf.error ?? note.error ?? remove.error ?? kra.error ?? ask.error} />
       <Load q={q}>
         {(d) => (
-          <>
+          <div className={`doc${d.status === 'posted' && !CREDITS.includes(kind) ? ' has-owed' : ''}`}>
             <article className="paper">
               <header>
                 <div>
@@ -307,7 +341,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
                       <th className="r">Quantity</th>
                       <th className="r">Price</th>
                       {d.lines.some((l: any) => some(l.discount_percent)) && <th className="r">Discount</th>}
-                      <th className="r">VAT</th>
+                      <th className="r vat">VAT</th>
                       <th className="r">Amount</th>
                     </tr>
                   </thead>
@@ -328,7 +362,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
                         {d.lines.some((x: any) => some(x.discount_percent)) && (
                           <td className="r num">{some(l.discount_percent) && `${trim(l.discount_percent)}%`}</td>
                         )}
-                        <td className="r num">{trim(l.tax_rate)}%</td>
+                        <td className="r num vat">{trim(l.tax_rate)}%</td>
                         <td className="r">
                           <Money v={l.net} />
                         </td>
@@ -389,6 +423,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
               </table>
               {d.notes && <p className="notes">{d.notes}</p>}
             </article>
+            {d.status === 'posted' && !CREDITS.includes(kind) && <Owed d={d} kind={kind} />}
             <div className="noprint below">
               {d.etims && (
                 <section>
@@ -461,32 +496,32 @@ export function DocumentView({ kind }: { kind: Kind }) {
                 <section>
                   <h2>{CREDITS.includes(kind) ? 'How it was used' : 'Payments and credits'}</h2>
                   <div className="scroll">
-                    <table>
+                    <table className="cards always">
                       <tbody>
                         {d.payments.map((p: any) => (
                           <tr key={p.id}>
-                            <td>{p.number}</td>
-                            <td>{date(p.payment_date)}</td>
-                            <td>
+                            <td className="c-a">{p.number}</td>
+                            <td className="c-b">{date(p.payment_date)}</td>
+                            <td className="c-top">
                               {METHODS.find((m) => m[0] === p.method)?.[1]} {p.reference}
                             </td>
-                            <td className="r">
+                            <td className="r c-amt">
                               <Money v={p.amount} />
                             </td>
-                            <td className="r">{p.status === 'void' && <Badge s={['Void', 'plain']} />}</td>
+                            <td className="r c-st">{p.status === 'void' && <Badge s={['Void', 'plain']} />}</td>
                           </tr>
                         ))}
                         {d.credits.map((c: any) => (
                           <tr key={c.id}>
-                            <td>
+                            <td className="c-a">
                               <Link to={`${PATH[c.other_kind as Kind]}/${c.other_id}`}>{c.other_number}</Link>
                             </td>
-                            <td>{date(c.applied_on)}</td>
-                            <td>{T[c.other_kind as Kind].one[0].toUpperCase() + T[c.other_kind as Kind].one.slice(1)}</td>
-                            <td className="r">
+                            <td className="c-b">{date(c.applied_on)}</td>
+                            <td className="c-top">{T[c.other_kind as Kind].one[0].toUpperCase() + T[c.other_kind as Kind].one.slice(1)}</td>
+                            <td className="r c-amt">
                               <Money v={c.amount} />
                             </td>
-                            <td className="r">
+                            <td className="r c-st">
                               {edit && (
                                 <button className="quiet" onClick={() => setUndo(c)}>
                                   Undo
@@ -528,7 +563,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
               )}
             </div>
             {open === 'credit' && <CreditDialog d={d} onClose={() => setOpen('')} />}
-          </>
+          </div>
         )}
       </Load>
       {open === 'etims' && d && (

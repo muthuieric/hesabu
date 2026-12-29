@@ -2,7 +2,7 @@ import { createContext, FormEvent, KeyboardEvent, ReactNode, useContext, useEffe
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { t as say } from '../lib/i18n';
-import { Account, api, money, OrgInfo, today, useGet, useSend } from '../lib/api';
+import { Account, api, money, OrgInfo, tell, today, useGet, useSend } from '../lib/api';
 
 export const OrgContext = createContext<OrgInfo>(null!);
 export const useOrg = () => useContext(OrgContext);
@@ -112,12 +112,18 @@ export function Load<T>({
         </button>
       </div>
     );
-  return (
-    <p className="muted" role="status">
-      Loading…
-    </p>
-  );
+  return <Loading />;
 }
+/** Grey lines where the content will be, so the page does not jump. They wait a moment, because most screens open at once. */
+export const Loading = () => (
+  <div className="loading" role="status">
+    <span className="sr">Loading…</span>
+    <i />
+    <i />
+    <i />
+    <i />
+  </div>
+);
 export const Problem = ({ error }: { error: Error | null | undefined }) =>
   error ? (
     <p className="notice bad" role="alert">
@@ -235,17 +241,28 @@ export function Select({
   );
 }
 
+export const Cross = () => (
+  <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+    <path d="M5 5l10 10M15 5 5 15" />
+  </svg>
+);
 export function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    ref.current?.showModal();
+    const box = ref.current!;
+    box.showModal();
+    // Ready to type on a computer. On a phone the keyboard would hide the form before it is read.
+    const first =
+      matchMedia('(pointer: fine)').matches &&
+      box.querySelector<HTMLElement>(':is(input:not([type=file]), select, textarea):not(:disabled)');
+    (first || box).focus();
   }, []);
   return (
-    <dialog ref={ref} onClose={onClose} aria-label={say(title)}>
+    <dialog tabIndex={-1} ref={ref} onClose={onClose} aria-label={say(title)}>
       <div className="dialog-head">
         <h2>{say(title)}</h2>
-        <button type="button" className="quiet" onClick={onClose}>
-          Close
+        <button type="button" className="quiet cross" aria-label="Close" title="Close" onClick={onClose}>
+          <Cross />
         </button>
       </div>
       {children}
@@ -268,7 +285,13 @@ export function VoidDialog({
   explain?: string;
 }) {
   const [d, setD] = useState(today());
-  const send = useSend(() => api('POST', path, { date: d }), onClose);
+  const send = useSend(
+    () => api('POST', path, { date: d }),
+    () => {
+      tell('Done');
+      onClose();
+    },
+  );
   const submit = (e: FormEvent) => {
     e.preventDefault();
     send.mutate(undefined);
@@ -415,7 +438,9 @@ export function Paged<T>({ rows, children }: { rows: T[]; children: (rows: T[], 
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
-export const Money = ({ v }: { v: string | null }) => <span className={`num${v?.startsWith('-') ? ' neg' : ''}`}>{money(v)}</span>;
+export const Money = ({ v }: { v: string | null }) => (
+  <span className={`num${v?.startsWith('-') ? ' neg' : v && !/[1-9]/.test(v) ? ' zero' : ''}`}>{money(v)}</span>
+);
 
 const QUOTE: Record<string, [string, string]> = {
   draft: ['Draft', 'plain'],

@@ -1,9 +1,10 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Empty, Field, Page, Problem, BranchSelect, ProjectSelect, Select, Text, useAccounts, useHas, useOrg } from '../../components/ui';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Field, Loading, Page, Problem, BranchSelect, ProjectSelect, Select, Text, useAccounts, useHas, useOrg } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
-import { addDays, api, today, trim, useGet, useSend } from '../../lib/api';
+import { addDays, api, isWaiting, tell, today, trim, useGet, useSend } from '../../lib/api';
 import { blankLine, editLine, Line, Lines, Rate, sendLines } from './Lines';
+import { EditContact } from './Contacts';
 import { BUYING, CREDITS, Kind, PATH, T } from './document-kinds';
 export function DocumentEdit({ kind }: { kind: Kind }) {
   const { id } = useParams(),
@@ -24,7 +25,7 @@ export function DocumentEdit({ kind }: { kind: Kind }) {
   if (((id || from) && !existing.data) || !rates.data || !contacts.data || !accounts.ready)
     return (
       <Page title={title}>
-        <p className="muted">Loading…</p>
+        <Loading />
       </Page>
     );
   return (
@@ -94,6 +95,10 @@ function Editor({
     [fxRate, setFx] = useState<string>(doc && doc.currency !== org.currency ? trim(doc.fx_rate) : lastRate(doc?.currency));
   const foreign = currency !== org.currency,
     [etimsNo, setEtims] = useState<string>(old?.etims_no ?? '');
+  // The parts most documents leave alone stay folded, unless one of them is filled in.
+  const theirs = kind === 'bill' || kind === 'supplier_credit',
+    [extra, setExtra] = useState(!!(projectId || branch || currency !== org.currency || (!theirs && reference))),
+    [adding, setAdding] = useState(false);
   const sourceId = copied ? doc.id : (old?.source_id ?? null);
 
   // If posting fails after the draft was saved, trying again reuses that draft instead of making another.
@@ -118,7 +123,9 @@ function Editor({
       if (foreign) keepRate(currency, fxRate.trim());
       const r = await api(savedId ? 'PUT' : 'POST', savedId ? `/documents/${savedId}` : '/documents', body);
       setSavedId(r.id);
-      if (post) await api('POST', `/documents/${r.id}/post`);
+      const p = post && (await api('POST', `/documents/${r.id}/post`));
+      if (!isWaiting(p))
+        tell(post ? `${t.one[0].toUpperCase()}${t.one.slice(1)} ${t.post === 'Issue' ? 'issued' : 'posted'}` : 'Draft saved');
       return r;
     },
     (r) => nav(`${PATH[kind]}/${r.id}`, { replace: true }),
@@ -128,89 +135,97 @@ function Editor({
     save.mutate((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'post');
   };
 
-  if (!contacts.length)
-    return (
-      <Empty>
-        Add a {t.contacts} first, then come back to create the {t.one}. <Link to={`/${t.contacts}s?new=1`}>Add a {t.contacts}</Link>
-      </Empty>
-    );
   return (
-    <form onSubmit={submit} className="editor">
-      {copied && <p className="muted">Copied from {doc.number}. Keep only what you are giving credit for.</p>}
-      <div className="grid4">
-        <Select
-          label={t.contact}
-          value={contactId}
-          set={setContact}
-          options={contacts.filter((c) => !sourceId || c.id === doc.contact_id).map((c) => [c.id, c.name])}
-          placeholder={sourceId ? undefined : 'Choose…'}
-        />
-        <Text label="Date" type="date" value={issue} set={setIssue} required />
-        {!CREDITS.includes(kind) && (
-          <Text
-            label={kind === 'invoice' || kind === 'bill' ? 'Due date' : t.due}
-            type="date"
-            value={due}
-            set={setDue}
-            required
-            min={issue}
-          />
-        )}
-        <Text
-          label={kind === 'bill' ? "Supplier's invoice number" : kind === 'supplier_credit' ? 'Their credit note number' : 'Reference'}
-          value={reference}
-          set={setRef}
-        />
-        {(kind === 'bill' || kind === 'supplier_credit') && (
-          <Text
-            label={kind === 'bill' ? 'eTIMS invoice number' : 'eTIMS credit note number'}
-            value={etimsNo}
-            set={setEtims}
-            maxLength={60}
-            hint="You can add it later."
-          />
-        )}
-        <ProjectSelect value={projectId} set={setProject} />
-        <BranchSelect value={branch} set={setBranch} />
-        {!copied && (currencies || foreign) && (
-          <Select
-            label="Currency"
-            value={currency}
-            set={(c) => {
-              setCurrency(c);
-              setFx(lastRate(c));
-            }}
-            options={[...new Set([org.currency, currency, ...CURRENCIES])].map((c) => [c, c])}
-          />
-        )}
-        {foreign && !copied && (
-          <Text
-            label={`One ${currency} in ${org.currency}`}
-            value={fxRate}
-            set={setFx}
-            required
-            inputMode="decimal"
-            pattern="\s*\d+(\.\d{1,6})?\s*"
-            title="A rate like 129.25"
-            hint="The rate on the date above."
-          />
-        )}
-      </div>
-      <Lines lines={lines} setLines={setLines} accounts={accounts} rates={rates} currency={currency} buying={BUYING.includes(kind)}>
-        <Field label={kind === 'bill' || kind === 'supplier_credit' ? 'Notes' : `Note to ${t.contacts}`}>
-          {(fid) => <textarea id={fid} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />}
-        </Field>
-      </Lines>
-      <Problem error={save.error} />
-      <div className="form-actions">
-        <button name="do" value="draft" disabled={save.isPending}>
-          Save draft
-        </button>
-        <button className="primary" name="do" value="post" disabled={save.isPending}>
-          {say(`Save and ${t.post.toLowerCase()}`)}
-        </button>
-      </div>
-      <p className="muted">{say(t.saved)}</p>
-    </form>
+    <>
+      <form onSubmit={submit} className="editor">
+        {copied && <p className="muted">Copied from {doc.number}. Keep only what you are giving credit for.</p>}
+        <section className="editor-top">
+          <div className="editor-who">
+            <Select
+              label={t.contact}
+              value={contactId}
+              set={setContact}
+              options={contacts.filter((c) => !sourceId || c.id === doc.contact_id).map((c) => [c.id, c.name])}
+              placeholder={sourceId ? undefined : 'Choose…'}
+            />
+            {!sourceId && (
+              <button type="button" className="quiet" onClick={() => setAdding(true)}>
+                {t.contacts === 'customer' ? 'Add a new customer' : 'Add a new supplier'}
+              </button>
+            )}
+          </div>
+          <Text label="Date" type="date" value={issue} set={setIssue} required />
+          {!CREDITS.includes(kind) && (
+            <Text
+              label={kind === 'invoice' || kind === 'bill' ? 'Due date' : t.due}
+              type="date"
+              value={due}
+              set={setDue}
+              required
+              min={issue}
+            />
+          )}
+          {theirs && (
+            <>
+              <Text label={kind === 'bill' ? "Supplier's invoice number" : 'Their credit note number'} value={reference} set={setRef} />
+              <Text
+                label={kind === 'bill' ? 'eTIMS invoice number' : 'eTIMS credit note number'}
+                value={etimsNo}
+                set={setEtims}
+                maxLength={60}
+                hint="You can add it later."
+              />
+            </>
+          )}
+          {foreign && !copied && (
+            <Text
+              label={`One ${currency} in ${org.currency}`}
+              value={fxRate}
+              set={setFx}
+              required
+              inputMode="decimal"
+              pattern="\s*\d+(\.\d{1,6})?\s*"
+              title="A rate like 129.25"
+              hint="The rate on the date above."
+            />
+          )}
+          <details className="editor-extra" open={extra} onToggle={(e) => setExtra(e.currentTarget.open)}>
+            <summary>More details</summary>
+            <div className="grid4">
+              {!theirs && <Text label="Reference" value={reference} set={setRef} />}
+              <ProjectSelect value={projectId} set={setProject} />
+              <BranchSelect value={branch} set={setBranch} />
+              {!copied && (currencies || foreign) && (
+                <Select
+                  label="Currency"
+                  value={currency}
+                  set={(c) => {
+                    setCurrency(c);
+                    setFx(lastRate(c));
+                  }}
+                  options={[...new Set([org.currency, currency, ...CURRENCIES])].map((c) => [c, c])}
+                />
+              )}
+            </div>
+          </details>
+        </section>
+        <Lines lines={lines} setLines={setLines} accounts={accounts} rates={rates} currency={currency} buying={BUYING.includes(kind)}>
+          <Field label={kind === 'bill' || kind === 'supplier_credit' ? 'Notes' : `Note to ${t.contacts}`}>
+            {(fid) => <textarea id={fid} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />}
+          </Field>
+        </Lines>
+        <Problem error={save.error} />
+        <div className="form-actions save-bar">
+          <p className="muted">{say(t.saved)}</p>
+          <button name="do" value="draft" disabled={save.isPending}>
+            Save draft
+          </button>
+          <button className="primary" name="do" value="post" disabled={save.isPending}>
+            {say(`Save and ${t.post.toLowerCase()}`)}
+          </button>
+        </div>
+      </form>
+      {adding && <EditContact kind={t.contacts} saved={setContact} onClose={() => setAdding(false)} />}
+    </>
   );
 }
