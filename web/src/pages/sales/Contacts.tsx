@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Dialog, Empty, Load, Money, Page, Pager, Problem, Text, useCanEdit } from '../../components/ui';
+import { Dialog, Empty, Face, Load, Money, Page, Pager, Problem, Text, useCanEdit } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
 import { api, date, tell, today, useGet, useSend } from '../../lib/api';
 
@@ -142,6 +142,7 @@ export function Contacts({ kind }: { kind: Kind }) {
                           {a.rows.map((c) => (
                             <tr key={c.id}>
                               <td className="c-top">
+                                <Face name={c.name} />
                                 <Link to={`/${kind}s/${c.id}`}>{c.name}</Link>
                                 {c.follow_up && (
                                   <small className={c.follow_up <= today() ? 'late' : ''}>Follow up {date(c.follow_up)}</small>

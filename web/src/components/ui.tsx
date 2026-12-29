@@ -91,6 +91,20 @@ export function Menu({ label, className = '', children }: { label: ReactNode; cl
   );
 }
 
+/** Two letters on a colour of their own, so a name is found by eye in a long list. */
+export const Face = ({ name }: { name: string }) => {
+  const words = name
+      .replace(/[^\p{L}\p{N} ]/gu, '')
+      .split(' ')
+      .filter(Boolean),
+    tint = [...name].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 997, 7) % 6;
+  return (
+    <i className={`face f${tint}`} aria-hidden>
+      {((words[0]?.[0] ?? '') + (words[1]?.[0] ?? '')).toUpperCase()}
+    </i>
+  );
+};
+
 /** What can be done to one row, behind three dots. */
 export const RowMenu = ({ name, children }: { name: string; children: ReactNode }) => (
   <Menu

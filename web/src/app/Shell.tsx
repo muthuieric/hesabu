@@ -4,7 +4,7 @@ import { AssistantContext, AssistantPanel, useAssistant } from '../components/As
 import { Logo } from '../components/Logo';
 import { Search } from '../components/Search';
 import { findSection, Icon, newFor, Section, sectionsFor } from '../components/nav';
-import { Dialog, Menu, OrgContext, Problem, TabsContext } from '../components/ui';
+import { Dialog, Face, Menu, OrgContext, Problem, TabsContext } from '../components/ui';
 import { api, OrgInfo, queryClient, useGet, useSend } from '../lib/api';
 import { language, setLanguage, t as say } from '../lib/i18n';
 import { AppRoutes } from './AppRoutes';
@@ -35,6 +35,15 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
     };
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
+  }, []);
+  // The bar at the top of a phone takes the colour of the page under it.
+  useEffect(() => {
+    const m = document.querySelector<HTMLMetaElement>('meta[name=theme-color]'),
+      was = m?.content;
+    if (m) m.content = '#ffffff';
+    return () => {
+      if (m) m.content = was!;
+    };
   }, []);
   const switcher = (id: string) => (
     <>
@@ -119,7 +128,6 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
                 </button>
               </span>
             </div>
-            <div className="kikoy" aria-hidden />
             <div className="side">
               {org.logo && (
                 <span className="org-logo">
@@ -148,7 +156,15 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
               <nav aria-label="Settings" className="foot">
                 {link(settings)}
               </nav>
-              <Menu label={me.user.name} className="me">
+              <Menu
+                label={
+                  <>
+                    <Face name={me.user.name} />
+                    {me.user.name}
+                  </>
+                }
+                className="me"
+              >
                 <Link to="/settings/account">Your account</Link>
                 <button lang={language === 'en' ? 'sw' : 'en'} onClick={() => setLanguage(language === 'en' ? 'sw' : 'en')}>
                   {language === 'en' ? 'Kiswahili' : 'English'}

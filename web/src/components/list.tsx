@@ -208,11 +208,13 @@ export const Chips = ({
   children?: ReactNode;
 }) => (
   <div className="segments" role="group" aria-label={label}>
-    {options.map(([v, l]) => (
-      <button key={v} type="button" aria-pressed={list.get(k) === v} onClick={() => list.set({ [k]: v })}>
-        {say(l)}
-      </button>
-    ))}
+    <div className="track">
+      {options.map(([v, l]) => (
+        <button key={v} type="button" aria-pressed={list.get(k) === v} onClick={() => list.set({ [k]: v })}>
+          {say(l)}
+        </button>
+      ))}
+    </div>
     {children}
   </div>
 );

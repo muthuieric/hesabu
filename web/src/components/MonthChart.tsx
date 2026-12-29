@@ -29,12 +29,12 @@ export function MonthChart({ months }: { months: Month[] }) {
     T = 8;
   const y = (v: number) => T + ((top - v) / (top - low)) * (H - T - B);
   const step = (W - L) / months.length,
-    bar = 20;
+    bar = 16;
   const rect = (v: number, x: number, c: string) => {
     if (!v) return null;
     const a = y(0),
       b = y(v),
-      r = Math.min(4, Math.abs(a - b)),
+      r = Math.min(6, Math.abs(a - b)),
       s = v > 0 ? 1 : -1;
     return (
       <path

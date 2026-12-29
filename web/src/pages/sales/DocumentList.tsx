@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Filters, Chips, NoMatch, Th, useList } from '../../components/list';
-import { Badge, docStatus, Empty, Load, Money, Page, Pager, useCanEdit, useOrg } from '../../components/ui';
+import { Badge, docStatus, Empty, Face, Load, Money, Page, Pager, useCanEdit, useOrg } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
 import { date, daysTo, money, today, useGet } from '../../lib/api';
 import { BUYING, FILTERS, Kind, PATH, some, T } from './document-kinds';
@@ -72,7 +72,10 @@ export function DocumentList({ kind }: { kind: Kind }) {
                             {r.number ?? 'Draft'}
                           </Link>
                         </td>
-                        <td className="c-top">{r.contact}</td>
+                        <td className="c-top">
+                          <Face name={r.contact} />
+                          {r.contact}
+                        </td>
                         <td className="c-b">{date(r.issue_date)}</td>
                         <td className="c-st">
                           <Badge s={docStatus(r)} />

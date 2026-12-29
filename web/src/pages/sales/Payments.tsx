@@ -4,6 +4,7 @@ import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
 import {
   Badge,
   Empty,
+  Face,
   LinkButton,
   Load,
   Menu,
@@ -96,7 +97,10 @@ export function Payments({ kind }: { kind: Kind }) {
                       <tr key={p.id}>
                         <td className="c-a">{p.number}</td>
                         <td className="c-b">{date(p.payment_date)}</td>
-                        <td className="c-top">{p.contact}</td>
+                        <td className="c-top">
+                          <Face name={p.contact} />
+                          {p.contact}
+                        </td>
                         <td className="c-more">{p.documents}</td>
                         <td className="c-no">
                           {METHODS.find((m) => m[0] === p.method)?.[1]} {p.reference}
