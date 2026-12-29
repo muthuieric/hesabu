@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Field, Problem, Text, useOrg } from '../../components/ui';
+import { Field, Problem, Text, useOrg, PHONE } from '../../components/ui';
 import { api, useSend } from '../../lib/api';
 import { contactLink, useOptions } from '../home/SignIn';
 
@@ -42,7 +42,7 @@ export function Support({ me }: { me: { name: string; email: string } }) {
         <Field label="What do you need?" hint="If something went wrong, say what you did and what you saw.">
           {(i) => <textarea id={i} rows={6} required maxLength={2000} value={message} onChange={(e) => setMessage(e.target.value)} />}
         </Field>
-        <Text label="Phone (optional)" type="tel" value={phone} set={setPhone} maxLength={30} autoComplete="tel" />
+        <Text label="Phone (optional)" value={phone} set={setPhone} {...PHONE} autoComplete="tel" />
         <p className="muted">
           Your name, email and the name of {org.name} are sent with it. Nothing from your books is.
           {o?.contact && (

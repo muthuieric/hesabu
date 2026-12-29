@@ -502,7 +502,7 @@ export class ItemsController {
         (
           await tx.query(
             `SELECT m.id, m.move_date, m.quantity, m.value, m.note, m.document_id, m.entry_id, m.batch, m.expires_on, l.name AS location FROM stock_moves m LEFT JOIN locations l ON l.id = m.location_id
-             WHERE m.item_id = $1 ORDER BY m.id DESC LIMIT 200`,
+             WHERE m.item_id = $1 ORDER BY m.id DESC LIMIT 1000`,
             [id],
           )
         ).rows,

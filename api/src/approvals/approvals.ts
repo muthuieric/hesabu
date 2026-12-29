@@ -55,7 +55,7 @@ export class ApprovalsController {
         await tx.query(
           `SELECT a.id, a.kind, a.area, a.summary, a.amount, a.status, a.note, a.requested_at, a.decided_at, r.name AS requested_by, a.requested_by = $1 AS mine, d.name AS decided_by
            FROM approval_requests a JOIN users r ON r.id = a.requested_by LEFT JOIN users d ON d.id = a.decided_by
-           WHERE (a.status = 'waiting') = $2 ORDER BY a.requested_at DESC LIMIT 200`,
+           WHERE (a.status = 'waiting') = $2 ORDER BY a.requested_at DESC LIMIT 1000`,
           [ctx.userId, !q.done],
         )
       ).rows,

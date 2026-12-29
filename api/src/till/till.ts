@@ -309,7 +309,7 @@ export class TillController {
           await tx.query(
             `SELECT h.id, t.name AS till, h.opened_at, a.name AS opened_by, h.closed_at, b.name AS closed_by, h.float, h.paid_out, h.expected, h.counted, h.counted - h.expected AS difference, h.note,
                     (SELECT count(*)::int FROM till_sales s WHERE s.shift_id = h.id) AS sales, (SELECT coalesce(sum(p.amount), 0)::numeric(18,2) FROM till_sales s JOIN payments p ON p.id = s.payment_id WHERE s.shift_id = h.id AND p.status = 'posted') AS total
-             FROM till_shifts h JOIN tills t ON t.id = h.till_id JOIN users a ON a.id = h.opened_by LEFT JOIN users b ON b.id = h.closed_by ORDER BY h.opened_at DESC LIMIT 100`,
+             FROM till_shifts h JOIN tills t ON t.id = h.till_id JOIN users a ON a.id = h.opened_by LEFT JOIN users b ON b.id = h.closed_by ORDER BY h.opened_at DESC LIMIT 1000`,
           )
         ).rows,
     );

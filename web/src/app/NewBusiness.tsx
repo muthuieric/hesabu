@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Problem, Text } from '../components/ui';
+import { Problem, Text, PIN } from '../components/ui';
 import { api, queryClient, useSend } from '../lib/api';
 import { FeaturePicker } from '../pages/settings/FeaturePicker';
 /** Setting up a business, in one short form. */
@@ -28,7 +28,7 @@ export function NewBusiness({ choose, cancel }: { choose: (id: string) => void; 
         <h1>Set up a business</h1>
         <p className="muted">You get a ready-made list of accounts and VAT rates, and the menus stay short until you ask for more.</p>
         <Text label="Business name" value={name} set={setName} required />
-        <Text label="KRA PIN (optional)" value={pin} set={setPin} />
+        <Text label="KRA PIN (optional)" value={pin} set={setPin} {...PIN} />
         <div className="field">
           <label htmlFor="fy">Financial year starts in</label>
           <select id="fy" value={month} onChange={(e) => setMonth(e.target.value)}>

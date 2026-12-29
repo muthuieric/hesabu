@@ -15,6 +15,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
 import { createHash, randomBytes } from 'node:crypto';
@@ -23,6 +24,7 @@ import { Needs } from '../common/access';
 import { Org, OwnerOnly, Public, Zod, zId, zOptional } from '../common/http';
 import { every, todayHere } from '../common/jobs';
 import { dec, str } from '../common/money';
+import { listFields, orderBy, paging, Where } from '../common/paging';
 import { open, seal } from '../common/secrets';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { env } from '../env';
@@ -38,6 +40,8 @@ const Settings = z.object({
   accountId: zId.nullish(),
   feeAccountId: zId,
 });
+const List = z.object({ ...listFields, show: z.enum(['test']).optional() });
+const SORT = { date: 'p.paid_on', invoice: 'd.number', contact: 'lower(c.name)', number: 'y.number', fee: 'p.fee', amount: 'p.amount' };
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** An unfinished payment page is offered again for this long, so pressing Pay twice does not open two payments. */
@@ -354,15 +358,29 @@ export class CardsController {
     return this.db.run(ctx, async (tx) => ({
       waiting: (
         await tx.query(
-          `SELECT ${cols} ${from} WHERE p.status = 'paid' AND p.is_live AND p.payment_id IS NULL AND NOT p.is_dismissed ORDER BY p.paid_on, p.created_at LIMIT 200`,
-        )
-      ).rows,
-      recent: (
-        await tx.query(
-          `SELECT ${cols}, y.number, y.status ${from} LEFT JOIN payments y ON y.id = p.payment_id WHERE p.status = 'paid' AND (p.payment_id IS NOT NULL OR NOT p.is_live) ORDER BY p.created_at DESC LIMIT 50`,
+          `SELECT ${cols} ${from} WHERE p.status = 'paid' AND p.is_live AND p.payment_id IS NULL AND NOT p.is_dismissed ORDER BY p.paid_on, p.created_at LIMIT 1000`,
         )
       ).rows,
     }));
+  }
+  /** Everything recorded so far, a page at a time. */
+  @Get('recorded')
+  recorded(@Org() ctx: Ctx, @Query(new Zod(List)) q: z.infer<typeof List>) {
+    const p = paging(q.page, q.size),
+      where = new Where()
+        .add(q.show === 'test' ? 'NOT p.is_live' : 'p.is_live')
+        .add(`p.status = 'paid'`)
+        .add('(p.payment_id IS NOT NULL OR NOT p.is_live)')
+        .search(q.q, ['d.number', 'y.number', 'c.name'], 'p.amount')
+        .dates('p.paid_on', q.from, q.to);
+    const from = `FROM card_payments p JOIN documents d ON d.id = p.document_id JOIN contacts c ON c.id = d.contact_id LEFT JOIN payments y ON y.id = p.payment_id ${where}`;
+    return this.db.run(ctx, async (tx) => {
+      const rows = await tx.query(
+        `SELECT p.id, p.paid_on, p.amount, p.fee, p.is_live, d.number AS invoice, c.name AS contact, y.number, y.status ${from} ${orderBy(SORT, q, 'p.paid_on DESC, p.created_at DESC', 'p.created_at DESC, p.id')} LIMIT ${p.limit} OFFSET ${p.offset}`,
+        where.args,
+      );
+      return p.result(rows.rows, (await tx.query(`SELECT count(*)::int AS n ${from}`, where.args)).rows[0].n);
+    });
   }
   @Post(':id/allocate')
   allocate(

@@ -9,7 +9,7 @@ export function Statement({ kind, id }: { kind: 'customer' | 'supplier'; id: str
     [from, setFrom] = useState(`${y}-01-01`),
     [to, setTo] = useState(today()),
     range = `from=${from}&to=${to}`;
-  const q = useGet(from && to ? `/contacts/${id}/statement?${range}` : null, true),
+  const q = useGet(from && to && from <= to ? `/contacts/${id}/statement?${range}` : null, true),
     d = q.data,
     pdf = useSend(() =>
       download(`/contacts/${id}/statement/pdf?${range}`, `statement-${d.contact.name.replace(/[^\w]+/g, '-').toLowerCase()}.pdf`),
@@ -17,8 +17,8 @@ export function Statement({ kind, id }: { kind: 'customer' | 'supplier'; id: str
   return (
     <>
       <div className="filters">
-        <Text label="From" type="date" value={from} set={setFrom} />
-        <Text label="To" type="date" value={to} set={setTo} />
+        <Text label="From" type="date" value={from} set={setFrom} max={to || undefined} />
+        <Text label="To" type="date" value={to} set={setTo} min={from || undefined} />
         <button
           type="button"
           onClick={() => {

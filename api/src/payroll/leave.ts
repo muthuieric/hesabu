@@ -107,7 +107,7 @@ export class LeaveController {
       });
       const entries = (
         await tx.query(
-          'SELECT l.id, l.kind, l.starts, l.ends, l.days, l.note, e.name FROM leave_entries l JOIN employees e ON e.id = l.employee_id ORDER BY l.starts DESC, l.created_at DESC LIMIT 200',
+          'SELECT l.id, l.kind, l.starts, l.ends, l.days, l.note, e.name FROM leave_entries l JOIN employees e ON e.id = l.employee_id ORDER BY l.starts DESC, l.created_at DESC LIMIT 1000',
         )
       ).rows;
       const requests = (

@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Badge, docStatus, Field, Money, Problem, Text } from '../../components/ui';
+import { Badge, docStatus, Field, Money, Problem, Text, PHONE } from '../../components/ui';
 import { ApiError, api, date, money, saveBlob, trim, useGet, useSend } from '../../lib/api';
 
 const NAMES: Record<string, string> = { invoice: 'Invoice', quote: 'Quote', credit_note: 'Credit note' };
@@ -386,7 +386,7 @@ function PayNow({ token, d }: { token: string; d: any }) {
               }}
             >
               {state === 'failed' && <p className="notice warn">The last try did not go through. {d.asked.detail}</p>}
-              <Text label="M-Pesa number" type="tel" value={phone} set={setPhone} required autoComplete="tel" placeholder="0712 345 678" />
+              <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
               <Problem error={send.error} />
               <button className="primary" disabled={send.isPending}>
                 {send.isPending ? 'Sending…' : `Pay ${money(d.pay).replace(/\.00$/, '')} by M-Pesa`}

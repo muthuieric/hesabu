@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import './styles/index.css';
 import { App } from './app/App';
+import { Crash } from './components/Crash';
 import { queryClient } from './lib/api';
 
 if ('serviceWorker' in navigator && import.meta.env.PROD)
@@ -14,7 +15,9 @@ if ('serviceWorker' in navigator && import.meta.env.PROD)
 createRoot(document.getElementById('root')!).render(
   <QueryClientProvider client={queryClient}>
     <BrowserRouter>
-      <App />
+      <Crash at="">
+        <App />
+      </Crash>
     </BrowserRouter>
   </QueryClientProvider>,
 );

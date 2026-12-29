@@ -18,6 +18,7 @@ import {
   useAccounts,
   useCanEdit,
   VoidDialog,
+  PIN,
 } from '../../components/ui';
 import { api, date, download, isWaiting, shrink, tell, today, upload, useGet, useSend } from '../../lib/api';
 
@@ -169,7 +170,7 @@ function New({ onClose }: { onClose: () => void }) {
         <details>
           <summary>More details</summary>
           <div className="grid2">
-            <Text label="Their KRA PIN" value={f.supplierPin} set={set('supplierPin')} maxLength={20} />
+            <Text label="Their KRA PIN" value={f.supplierPin} set={set('supplierPin')} {...PIN} />
             <ProjectSelect value={f.projectId} set={set('projectId')} />
             <BranchSelect value={f.locationId} set={set('locationId')} />
           </div>

@@ -2,7 +2,7 @@ import { Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Post, P
 import { z } from 'zod';
 import { Cached } from '../common/cache';
 import { areaOf, need, Needs } from '../common/access';
-import { Org, zMoney, zName, Zod, zOptional } from '../common/http';
+import { Org, zMoney, zName, Zod, zOptional, zPhone, zPin } from '../common/http';
 import { audit, Ctx, Db } from '../db/db.service';
 
 const zKind = z.enum(['customer', 'supplier']);
@@ -12,8 +12,8 @@ const Contact = z.object({
     .union([z.literal(''), z.email()])
     .nullish()
     .transform((v) => v || null),
-  phone: zOptional(40),
-  taxPin: zOptional(30),
+  phone: zPhone,
+  taxPin: zPin,
   address: zOptional(300),
   creditLimit: zMoney.nullish(),
   noReminders: z.boolean().default(false),

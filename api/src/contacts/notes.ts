@@ -1,13 +1,13 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post, Put } from '@nestjs/common';
 import { z } from 'zod';
 import { areaOf, need, Needs } from '../common/access';
-import { Org, Zod, zDate, zName, zOptional, zText } from '../common/http';
+import { Org, Zod, zDate, zName, zOptional, zPhone, zText } from '../common/http';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 
 const Person = z.object({
   name: zName(120),
   job: zOptional(80),
-  phone: zOptional(40),
+  phone: zPhone,
   email: z
     .union([z.literal(''), z.email()])
     .nullish()
@@ -46,7 +46,7 @@ export class NotesController {
         files: await read('SELECT id, filename, size FROM attachments WHERE contact_id = $1 ORDER BY created_at'),
         documents: await read(
           `SELECT id, kind, number, status, issue_date, due_date, currency, total, amount_paid, total - amount_paid AS balance FROM documents
-           WHERE contact_id = $1 ORDER BY issue_date DESC, created_at DESC LIMIT 200`,
+           WHERE contact_id = $1 ORDER BY issue_date DESC, created_at DESC LIMIT 1000`,
         ),
       };
     });

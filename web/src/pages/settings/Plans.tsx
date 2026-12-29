@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Badge, Dialog, Field, Load, Money, Problem, Select, Text } from '../../components/ui';
+import { Badge, Dialog, Field, Load, Money, Problem, Select, Text, PHONE } from '../../components/ui';
+import { Rows, Th } from '../../components/list';
 import { api, date, money, queryClient, today, trim, useGet, useSend } from '../../lib/api';
 import { t } from '../../lib/i18n';
 
@@ -177,7 +178,7 @@ function PayPlan({ p, onClose }: { p: Plan; onClose: () => void }) {
           <b>{cost(p)}</b> {per(p.months)}
         </p>
         {end && <p className="notice warn">It did not go through. {end.detail}</p>}
-        <Text label="M-Pesa number" type="tel" value={phone} set={setPhone} required autoComplete="tel" placeholder="0712 345 678" />
+        <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
         <Problem error={send.error} />
         <div className="form-actions">
           <button className="primary" disabled={send.isPending}>
@@ -366,67 +367,105 @@ export function PlansAdmin() {
           <section>
             <h2>Businesses</h2>
             <p className="muted">You see names and dates here, and nothing of anyone's books.</p>
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Business</th>
-                    <th>Status</th>
-                    <th>Until</th>
-                    <th>Account number</th>
-                    <th>Last used</th>
-                    <th>
-                      <span className="sr">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {d.businesses.map((b: any) => (
-                    <tr key={b.id}>
-                      <td>
-                        {b.name}
-                        <small>
-                          {b.owner}, {b.email}
-                        </small>
-                      </td>
-                      <td>
-                        <Badge s={STANDING[b.state]} />
-                      </td>
-                      <td>{b.endsOn && date(b.endsOn)}</td>
-                      <td>{b.code}</td>
-                      <td>{b.last_used && date(b.last_used)}</td>
-                      <td className="r">
-                        <button className="quiet" onClick={() => setBiz(b)}>
-                          Change
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Rows
+              rows={d.businesses as any[]}
+              find="Business, owner, email or account number"
+              words={(b) => [b.name, b.owner, b.email, b.code]}
+              columns={{ name: (b) => b.name, state: (b) => STANDING[b.state]?.[0], until: (b) => b.endsOn, used: (b) => b.last_used }}
+              sort=""
+              choices={[
+                {
+                  k: 'state',
+                  label: 'Show',
+                  all: 'All',
+                  options: Object.entries(STANDING).map(([k, v]) => [k, v[0]] as [string, string]),
+                  test: (b, v) => b.state === v,
+                },
+              ]}
+            >
+              {(rows, list) => (
+                <div className="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <Th list={list} k="name">
+                          Business
+                        </Th>
+                        <Th list={list} k="state">
+                          Status
+                        </Th>
+                        <Th list={list} k="until" date>
+                          Until
+                        </Th>
+                        <th>Account number</th>
+                        <Th list={list} k="used" date>
+                          Last used
+                        </Th>
+                        <th>
+                          <span className="sr">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((b: any) => (
+                        <tr key={b.id}>
+                          <td>
+                            {b.name}
+                            <small>
+                              {b.owner}, {b.email}
+                            </small>
+                          </td>
+                          <td>
+                            <Badge s={STANDING[b.state]} />
+                          </td>
+                          <td>{b.endsOn && date(b.endsOn)}</td>
+                          <td>{b.code}</td>
+                          <td>{b.last_used && date(b.last_used)}</td>
+                          <td className="r">
+                            <button className="quiet" onClick={() => setBiz(b)}>
+                              Change
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Rows>
           </section>
           {d.payments.length > 0 && (
             <section>
               <h2>Payments</h2>
-              <div className="scroll">
-                <table>
-                  <tbody>
-                    {d.payments.map((p: any) => (
-                      <tr key={p.id}>
-                        <td>{date(p.paid_on)}</td>
-                        <td>{p.name}</td>
-                        <td>
-                          {p.plan} {p.reference}
-                        </td>
-                        <td className="r">
-                          <Money v={p.amount} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Rows
+                rows={d.payments as any[]}
+                find="Business, plan, reference or amount"
+                words={(p) => [p.name, p.plan, p.reference, p.amount]}
+                columns={{ date: (p) => p.paid_on }}
+                sort="date"
+                day={(p) => p.paid_on}
+              >
+                {(rows) => (
+                  <div className="scroll">
+                    <table>
+                      <tbody>
+                        {rows.map((p: any) => (
+                          <tr key={p.id}>
+                            <td>{date(p.paid_on)}</td>
+                            <td>{p.name}</td>
+                            <td>
+                              {p.plan} {p.reference}
+                            </td>
+                            <td className="r">
+                              <Money v={p.amount} />
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </Rows>
             </section>
           )}
           {plan && <PlanDialog p={plan} onClose={() => setPlan(null)} />}

@@ -206,7 +206,7 @@ export function Lines({
                     title="A number like 2 or 1.5"
                     value={l.quantity}
                     required
-                    onChange={(e) => patch(l.key, { quantity: e.target.value })}
+                    onChange={(e) => patch(l.key, { quantity: e.target.value.replace(/,/g, '') })}
                   />
                 </td>
                 <td data-l={say('Price before VAT')}>
@@ -218,7 +218,7 @@ export function Lines({
                     title="A number like 1500.00, without commas"
                     value={l.unitPrice}
                     required
-                    onChange={(e) => patch(l.key, { unitPrice: e.target.value })}
+                    onChange={(e) => patch(l.key, { unitPrice: e.target.value.replace(/,/g, '') })}
                   />
                 </td>
                 {discounts && (
@@ -230,7 +230,7 @@ export function Lines({
                       pattern="\s*\d{1,3}(\.\d{1,4})?\s*"
                       title="A percentage like 5 or 12.5"
                       value={l.discountPercent}
-                      onChange={(e) => patch(l.key, { discountPercent: e.target.value })}
+                      onChange={(e) => patch(l.key, { discountPercent: e.target.value.replace(/,/g, '') })}
                     />
                   </td>
                 )}

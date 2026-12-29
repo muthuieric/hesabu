@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Dialog, Empty, Load, Money, Page, Paged, Problem, Select, useAccounts, useCanEdit, useOrg } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Page, Problem, Select, useAccounts, useCanEdit, useOrg } from '../../components/ui';
+import { Rows } from '../../components/list';
 import { api, date, trim, useGet, useSend } from '../../lib/api';
 
 const TO: Record<string, string> = { bill: '/bills', supplier_credit: '/supplier-credits' };
@@ -76,7 +77,27 @@ export function KraInvoices() {
                         : 'Nothing hidden.'}
                   </Empty>
                 ) : (
-                  <Paged key={show} rows={d.rows as any[]}>
+                  <Rows
+                    key={show}
+                    rows={d.rows as any[]}
+                    find="Supplier, PIN, number or amount"
+                    words={(p) => [p.supplier, p.supplier_pin, String(p.invoice_no), p.total, p.cost_number]}
+                    columns={{ date: (p) => p.sale_date }}
+                    sort="date"
+                    day={(p) => p.sale_date}
+                    choices={[
+                      {
+                        k: 'kind',
+                        label: 'Kind',
+                        all: 'All',
+                        options: [
+                          ['invoice', 'Invoices'],
+                          ['credit', 'Credit notes'],
+                        ],
+                        test: (p, v) => (p.receipt_type === 'R') === (v === 'credit'),
+                      },
+                    ]}
+                  >
                     {(rows) => (
                       <ul className="asks">
                         {rows.map((p: any) => (
@@ -84,7 +105,7 @@ export function KraInvoices() {
                         ))}
                       </ul>
                     )}
-                  </Paged>
+                  </Rows>
                 )}
               </>
             )

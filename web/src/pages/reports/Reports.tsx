@@ -527,8 +527,10 @@ function Report() {
             ]}
           />
         )}
-        {range && own && <Text label="From" type="date" value={from} set={setFrom} />}
-        {(!range || own) && <Text label={range ? 'To' : 'As of'} type="date" value={to} set={setTo} />}
+        {range && own && <Text label="From" type="date" value={from} set={setFrom} max={to || undefined} />}
+        {(!range || own) && (
+          <Text label={range ? 'To' : 'As of'} type="date" value={to} set={setTo} min={range ? from || undefined : undefined} />
+        )}
         {(pnl || canCompare) &&
           (more ? (
             <>

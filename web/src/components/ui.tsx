@@ -2,7 +2,7 @@ import { createContext, FormEvent, KeyboardEvent, ReactNode, useContext, useEffe
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { t as say } from '../lib/i18n';
-import { Account, api, money, OrgInfo, tell, today, useGet, useSend } from '../lib/api';
+import { Account, api, date, money, OrgInfo, tell, today, useGet, useSend } from '../lib/api';
 
 export const OrgContext = createContext<OrgInfo>(null!);
 export const useOrg = () => useContext(OrgContext);
@@ -142,11 +142,9 @@ export function Load<T>({
     );
   if (q.error)
     return (
-      <div className="notice bad" role="alert">
-        {q.error.message}{' '}
-        <button className="link" onClick={() => q.refetch()}>
-          Try again
-        </button>
+      <div className="empty failed" role="alert">
+        <p>{q.error.message}</p>
+        <button onClick={() => q.refetch()}>Try again</button>
       </div>
     );
   return <Loading />;
@@ -161,20 +159,103 @@ export const Loading = () => (
     <i />
   </div>
 );
-export const Problem = ({ error }: { error: Error | null | undefined }) =>
-  error ? (
-    <p className="notice bad" role="alert">
-      {error.message}
-    </p>
-  ) : null;
+/** What went wrong, brought into view, because the button pressed may be far from it. */
+export const Problem = ({ error }: { error: Error | null | undefined }) => {
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (error) box.current?.scrollIntoView({ block: 'nearest' });
+  }, [error]);
+  if (!error) return null;
+  const lines = error.message.split('\n');
+  return (
+    <div className="notice bad" role="alert" ref={box}>
+      {lines.length > 1 ? (
+        <ul>
+          {lines.map((l) => (
+            <li key={l}>{l}</li>
+          ))}
+        </ul>
+      ) : (
+        error.message
+      )}
+    </div>
+  );
+};
+
+type Box = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement;
+/** What is wrong with a box, in words that say how to put it right. */
+function wrong(el: Box): string {
+  const v = el.validity,
+    at = (k: string) => el.getAttribute(k) ?? '',
+    day = (s: string) => (/^\d{4}-\d\d-\d\d$/.test(s) ? date(s) : s);
+  if (v.valid) return '';
+  if (v.customError) return el.validationMessage;
+  if (v.badInput) return say(el.type === 'date' ? 'Enter a full date' : 'Enter a number');
+  if (v.valueMissing) return say(el instanceof HTMLSelectElement ? 'Choose one' : el.type === 'date' ? 'Choose a date' : 'Fill this in');
+  if (v.typeMismatch)
+    return say(el.type === 'email' ? 'Enter an email address like name@example.com' : 'Enter a web address like https://example.com');
+  if (v.patternMismatch) return (el.title && say(el.title)) || say('This is not written the right way');
+  if (v.tooShort) return `${say('Use at least')} ${at('minlength')} ${say('characters')}`;
+  if (v.tooLong) return `${say('Use at most')} ${at('maxlength')} ${say('characters')}`;
+  if (v.rangeUnderflow) return `${say(el.type === 'date' ? 'Not before' : 'At least')} ${day(at('min'))}`;
+  if (v.rangeOverflow) return `${say(el.type === 'date' ? 'Not after' : 'At most')} ${day(at('max'))}`;
+  return el.validationMessage;
+}
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
-  const id = useId();
+  const id = useId(),
+    [bad, setBad] = useState(''),
+    box = useRef<HTMLDivElement>(null);
+  // Checked when someone leaves the box or sends the form, and cleared as soon as it is right. Never while they are still typing.
+  useEffect(() => {
+    const el = box.current?.querySelector<Box>(`#${CSS.escape(id)}`);
+    if (!el) return;
+    if (bad) {
+      el.setAttribute('aria-invalid', 'true');
+      el.setAttribute('aria-describedby', `${id}-bad`);
+    } else {
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-describedby');
+    }
+  }, [bad]);
   return (
-    <div className="field">
+    <div
+      className="field"
+      ref={box}
+      onInvalidCapture={(e) => {
+        const el = e.target as Box;
+        e.preventDefault(); // the message goes under the box instead of in the browser's own bubble
+        setBad(wrong(el));
+        if (el.form?.querySelector(':is(input, select, textarea):invalid') !== el) return;
+        const folded = el.closest('details');
+        if (folded) folded.open = true;
+        setTimeout(() => {
+          el.focus();
+          el.scrollIntoView({ block: 'center' });
+        });
+      }}
+      onBlur={(e) => {
+        const el = e.target as Box;
+        if ('validity' in el && (el.value || el.validity.badInput)) setBad(wrong(el));
+      }}
+      onInput={(e) => {
+        const el = e.target as Box;
+        if (bad && el.validity?.valid) setBad('');
+      }}
+      onChange={(e) => {
+        const el = e.target as unknown as Box;
+        if (bad && el.validity?.valid) setBad('');
+      }}
+    >
       <label htmlFor={id}>{say(label)}</label>
       {children(id)}
-      {hint && <small>{say(hint)}</small>}
+      {bad ? (
+        <small className="wrong" id={`${id}-bad`} role="alert">
+          {bad}
+        </small>
+      ) : (
+        hint && <small>{say(hint)}</small>
+      )}
     </div>
   );
 }
@@ -224,6 +305,8 @@ export function Text({
   required?: boolean;
   [k: string]: unknown;
 }) {
+  // People write 1,500 for amounts. The commas are taken out instead of being refused.
+  const typed = (v: string) => set(rest.inputMode === 'decimal' ? v.replace(/,/g, '') : v);
   return (
     <Field label={label} hint={hint}>
       {(id) =>
@@ -235,13 +318,13 @@ export function Text({
                 type={shown ? 'text' : 'password'}
                 value={value}
                 required={required}
-                onChange={(e) => set(e.target.value)}
+                onChange={(e) => typed(e.target.value)}
                 {...rest}
               />
             )}
           </Secret>
         ) : (
-          <input id={id} type={type} value={value} required={required} onChange={(e) => set(e.target.value)} {...rest} />
+          <input id={id} type={type} value={value} required={required} onChange={(e) => typed(e.target.value)} {...rest} />
         )
       }
     </Field>
@@ -473,6 +556,15 @@ export function Paged<T>({ rows, children }: { rows: T[]; children: (rows: T[], 
     </>
   );
 }
+
+/** Rules many forms share. The server checks the same ones. */
+export const PIN = { pattern: '\\s*([A-Za-z]\\d{9}[A-Za-z])?\\s*', title: 'A KRA PIN looks like A123456789B', maxLength: 30 };
+export const PHONE = {
+  type: 'tel',
+  pattern: '\\s*\\+?(\\D*\\d){7,15}\\D*',
+  title: 'Enter a phone number like 0712 345 678',
+  maxLength: 40,
+};
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
 export const Money = ({ v }: { v: string | null }) => (

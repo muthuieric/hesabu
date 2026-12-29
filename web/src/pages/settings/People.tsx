@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Badge, Load, Problem, Select, Text, useOrg } from '../../components/ui';
+import { Rows, Th } from '../../components/list';
 import { api, trim, useGet, useSend } from '../../lib/api';
 import { InviteLink, Sent, Waiting } from './Invites';
 import { AREAS, Roles } from './Roles';
@@ -26,78 +27,92 @@ export function People({ me }: { me: { id: string; mfa: boolean } }) {
     <>
       <section>
         <Load q={members}>
-          {(rows) => (
-            <div className="scroll">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Person</th>
-                    <th>Role</th>
-                    <th>Two-step sign-in</th>
-                    {org.approval_limit !== null && <th>May approve</th>}
-                    <th>
-                      <span className="sr">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((m) => (
-                    <tr key={m.id}>
-                      <td>
-                        {m.name}
-                        <small>{m.email}</small>
-                      </td>
-                      <td>
-                        {owner && m.id !== me.id && options.length > 0 ? (
-                          <select
-                            aria-label={`Role of ${m.name}`}
-                            value={m.role_id ?? m.role}
-                            disabled={change.isPending}
-                            onChange={(e) => change.mutate({ email: m.email, role: e.target.value })}
-                          >
-                            {options.map(([v, l]) => (
-                              <option key={v} value={v}>
-                                {l}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          (m.role_name ?? `${m.role[0].toUpperCase()}${m.role.slice(1)}`)
-                        )}
-                      </td>
-                      <td>
-                        <Badge s={m.mfa_on ? ['On', 'good'] : ['Off', org.require_mfa ? 'bad' : 'plain']} />
-                      </td>
-                      {org.approval_limit !== null && (
-                        <td>
-                          {m.role === 'owner' ? (
-                            'Always'
-                          ) : (
-                            <input
-                              type="checkbox"
-                              aria-label={`${m.name} may approve`}
-                              checked={m.can_approve}
-                              disabled={!owner || approver.isPending}
-                              onChange={(e) => approver.mutate({ id: m.id, on: e.target.checked })}
-                            />
+          {(all) => (
+            <Rows
+              rows={all}
+              find="Name or email"
+              words={(m) => [m.name, m.email]}
+              columns={{ name: (m) => m.name, role: (m) => m.role_name ?? m.role }}
+              sort=""
+            >
+              {(rows, list) => (
+                <div className="scroll">
+                  <table>
+                    <thead>
+                      <tr>
+                        <Th list={list} k="name">
+                          Person
+                        </Th>
+                        <Th list={list} k="role">
+                          Role
+                        </Th>
+                        <th>Two-step sign-in</th>
+                        {org.approval_limit !== null && <th>May approve</th>}
+                        <th>
+                          <span className="sr">Actions</span>
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((m) => (
+                        <tr key={m.id}>
+                          <td>
+                            {m.name}
+                            <small>{m.email}</small>
+                          </td>
+                          <td>
+                            {owner && m.id !== me.id && options.length > 0 ? (
+                              <select
+                                aria-label={`Role of ${m.name}`}
+                                value={m.role_id ?? m.role}
+                                disabled={change.isPending}
+                                onChange={(e) => change.mutate({ email: m.email, role: e.target.value })}
+                              >
+                                {options.map(([v, l]) => (
+                                  <option key={v} value={v}>
+                                    {l}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              (m.role_name ?? `${m.role[0].toUpperCase()}${m.role.slice(1)}`)
+                            )}
+                          </td>
+                          <td>
+                            <Badge s={m.mfa_on ? ['On', 'good'] : ['Off', org.require_mfa ? 'bad' : 'plain']} />
+                          </td>
+                          {org.approval_limit !== null && (
+                            <td>
+                              {m.role === 'owner' ? (
+                                'Always'
+                              ) : (
+                                <input
+                                  type="checkbox"
+                                  aria-label={`${m.name} may approve`}
+                                  checked={m.can_approve}
+                                  disabled={!owner || approver.isPending}
+                                  onChange={(e) => approver.mutate({ id: m.id, on: e.target.checked })}
+                                />
+                              )}
+                            </td>
                           )}
-                        </td>
-                      )}
-                      <td className="r">
-                        {owner && m.id !== me.id && (
-                          <button
-                            className="quiet"
-                            onClick={() => window.confirm(`Remove ${m.name} from ${org.name}?`) && remove.mutate(m.id)}
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                          <td className="r">
+                            {owner && m.id !== me.id && (
+                              <button
+                                className="quiet"
+                                onClick={() => window.confirm(`Remove ${m.name} from ${org.name}?`) && remove.mutate(m.id)}
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Rows>
           )}
         </Load>
         <Problem error={change.error ?? remove.error ?? approver.error} />

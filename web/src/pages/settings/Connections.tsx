@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Empty, LinkButton, Load, Page, Problem, Select, Text, useAccounts, useOrg } from '../../components/ui';
+import { Badge, Empty, LinkButton, Load, Page, Problem, Select, Text, useAccounts, useOrg, PIN } from '../../components/ui';
 import { api, date, useGet, useSend } from '../../lib/api';
 
 const ENV: [string, string][] = [
@@ -352,7 +352,7 @@ function EtimsForm() {
               >
                 <div className="grid2">
                   <Select label="Mode" value={f.environment} set={set('environment')} options={ENV} />
-                  <Text label="KRA PIN" value={f.tin} set={set('tin')} required />
+                  <Text label="KRA PIN" value={f.tin} set={set('tin')} required {...PIN} />
                   <Text label="Branch" value={f.branch} set={set('branch')} required hint="00 is head office." />
                   <Text
                     label="Device serial number"

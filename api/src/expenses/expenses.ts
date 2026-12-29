@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import { Needs } from '../common/access';
 import { gate } from '../common/gate';
-import { Org, Zod, zDate, zId, zMoney, zOptional, zText, zVoid } from '../common/http';
+import { Org, Zod, zDate, zId, zMoney, zOptional, zPin, zText, zVoid } from '../common/http';
 import { dec, splitInclusive, str } from '../common/money';
 import { listFields, orderBy, paging, Where } from '../common/paging';
 import { audit, Ctx, Db, nextNumber, Tx } from '../db/db.service';
@@ -34,7 +34,7 @@ const Input = z.object({
   locationId: zId.nullish(),
   fileIds: z.array(zId).max(5).default([]),
   etimsNo: zOptional(60),
-  supplierPin: zOptional(20),
+  supplierPin: zPin,
   total: zMoney.refine((a) => Number(a) > 0, 'Must be more than zero'),
 });
 export type ExpenseInput = Omit<z.infer<typeof Input>, 'etimsNo' | 'supplierPin'> & {
@@ -112,10 +112,10 @@ export class Expenses {
       ],
     );
     if (b.fileIds.length) {
-      const f = await tx.query('UPDATE attachments SET expense_id = $1 WHERE id = ANY($2) AND expense_id IS NULL AND document_id IS NULL AND contact_id IS NULL AND employee_id IS NULL', [
-        id,
-        b.fileIds,
-      ]);
+      const f = await tx.query(
+        'UPDATE attachments SET expense_id = $1 WHERE id = ANY($2) AND expense_id IS NULL AND document_id IS NULL AND contact_id IS NULL AND employee_id IS NULL',
+        [id, b.fileIds],
+      );
       if (f.rowCount !== new Set(b.fileIds).size) throw new BadRequestException('A photo is no longer available. Add it again.');
     }
     await audit(tx, ctx, 'recorded', 'expense', id, { number, total: b.total });

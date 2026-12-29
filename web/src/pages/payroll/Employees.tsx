@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Badge, Dialog, Empty, Load, Money, Page, Pager, Problem, Select, Text, useCanEdit } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Page, Pager, Problem, Select, Text, useCanEdit, PIN } from '../../components/ui';
 import { api, date, today, useGet, useSend } from '../../lib/api';
 import { Files } from '../sales/document-dialogs';
 import { clean, Item, Items } from './PayItems';
@@ -199,7 +199,7 @@ function EmployeeDialog({ e, onClose }: { e?: any; onClose: () => void }) {
           <Text label="First day" type="date" value={f.startDate} set={set('startDate')} required />
           <Text label="Last day (if leaving)" type="date" value={f.endDate} set={set('endDate')} min={f.startDate} />
           <Text label="ID number" value={f.idNumber} set={set('idNumber')} />
-          <Text label="KRA PIN" value={f.kraPin} set={set('kraPin')} />
+          <Text label="KRA PIN" value={f.kraPin} set={set('kraPin')} {...PIN} />
           <Text label="NSSF number" value={f.nssfNo} set={set('nssfNo')} />
           <Text label="SHA number" value={f.shaNo} set={set('shaNo')} />
           <Select

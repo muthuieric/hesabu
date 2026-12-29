@@ -1,27 +1,51 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { monthRange, today } from '../lib/api';
 import { t as say } from '../lib/i18n';
-import { Field, rowsPerPage, Select } from './ui';
+import { Field, Pager, rowsPerPage, Select } from './ui';
 
 /**
  * Sorting, filtering and paging for one list. It all lives in the address, so Back returns to the same view and a filtered list can be bookmarked or sent to a colleague.
  */
 export function useList(sort: string, dir: 'asc' | 'desc' = 'desc', filters: string[] = []) {
   const [params, setParams] = useSearchParams();
-  const get = (k: string) => params.get(k) ?? '';
-  const set = (patch: Record<string, string>) =>
-    setParams(
-      (now) => {
-        const n = new URLSearchParams(now);
-        if (!('page' in patch)) n.delete('page');
-        for (const [k, v] of Object.entries(patch))
-          if (v) n.set(k, v);
-          else n.delete(k);
-        return n;
-      },
-      { replace: true },
-    );
+  return listOf(
+    (k) => params.get(k) ?? '',
+    (patch) =>
+      setParams(
+        (now) => {
+          const n = new URLSearchParams(now);
+          if (!('page' in patch)) n.delete('page');
+          for (const [k, v] of Object.entries(patch))
+            if (v) n.set(k, v);
+            else n.delete(k);
+          return n;
+        },
+        { replace: true },
+      ),
+    sort,
+    dir,
+    filters,
+  );
+}
+/** The same for a list inside a page or a window, which has no address of its own. */
+export function useInnerList(sort: string, dir: 'asc' | 'desc' = 'desc', filters: string[] = []) {
+  const [state, setState] = useState<Record<string, string>>({});
+  return listOf(
+    (k) => state[k] ?? '',
+    (patch) => setState((now) => ({ ...now, ...('page' in patch ? {} : { page: '' }), ...patch })),
+    sort,
+    dir,
+    filters,
+  );
+}
+function listOf(
+  get: (k: string) => string,
+  set: (patch: Record<string, string>) => void,
+  sort: string,
+  dir: 'asc' | 'desc',
+  filters: string[],
+) {
   const using = ['q', 'from', 'to', ...filters];
   const by = get('sort') || sort,
     way = (get('sort') ? get('dir') || 'desc' : dir) as 'asc' | 'desc',
@@ -92,6 +116,7 @@ const PERIODS = (): [string, string, string, string][] => {
 /** One row: a search box, the filters that matter for this list, and dates. */
 export function Filters({ list, find, dates = false, children }: { list: List; find: string; dates?: boolean; children?: ReactNode }) {
   const q = list.get('q'),
+    id = useId(),
     [text, setText] = useState(q),
     sent = useRef(q),
     from = list.get('from'),
@@ -118,8 +143,8 @@ export function Filters({ list, find, dates = false, children }: { list: List; f
   return (
     <div className="filters bare" role="search">
       <div className="field find-box">
-        <label htmlFor="find">Search</label>
-        <input id="find" type="search" value={text} maxLength={80} placeholder={find} onChange={(e) => setText(e.target.value)} />
+        <label htmlFor={id}>Search</label>
+        <input id={id} type="search" value={text} maxLength={80} placeholder={find} onChange={(e) => setText(e.target.value)} />
       </div>
       {(children || dates) && (
         <button type="button" className={`filters-toggle${list.filtered ? ' on' : ''}`} aria-expanded={more} onClick={() => setMore(!more)}>
@@ -265,4 +290,69 @@ export function arrange<T>(
     size: list.size,
     set: list.turn,
   };
+}
+
+interface Choice<T> {
+  k: string;
+  label: string;
+  all: string;
+  options: [string, string][];
+  test: (r: T, v: string) => boolean;
+}
+/** Lists this long are cut off by the server, which is said instead of hidden. */
+const MOST = 1000;
+/** Search, filters, dates, sorting and pages for a list that arrives whole. A short list shows none of them, because they would only be in the way. */
+export function Rows<T>({
+  rows,
+  find,
+  words,
+  columns,
+  numbers,
+  sort,
+  dir = 'desc',
+  day,
+  choices = [],
+  children,
+}: {
+  rows: T[];
+  find: string;
+  words: (r: T) => (string | null | undefined)[];
+  columns: Record<string, (r: T) => string | number | null | undefined>;
+  numbers?: string[];
+  sort: string;
+  dir?: 'asc' | 'desc';
+  /** The date of a row, when the list can be narrowed by date. */
+  day?: (r: T) => string | null;
+  choices?: Choice<T>[];
+  children: (rows: T[], list: List) => ReactNode;
+}) {
+  const list = useInnerList(
+      sort,
+      dir,
+      choices.map((c) => c.k),
+    ),
+    from = list.get('from'),
+    to = list.get('to');
+  const a = arrange(
+    rows.filter((r) => {
+      const d = day?.(r)?.slice(0, 10) ?? '';
+      return (!from || d >= from) && (!to || d <= to) && choices.every((c) => !list.get(c.k) || c.test(r, list.get(c.k)));
+    }),
+    list,
+    words,
+    columns,
+    numbers,
+  );
+  return (
+    <>
+      {(rows.length > 5 || list.filtered) && (
+        <Filters list={list} find={find} dates={!!day}>
+          {choices.length > 0 && choices.map((c) => <Pick key={c.k} list={list} k={c.k} label={c.label} all={c.all} options={c.options} />)}
+        </Filters>
+      )}
+      {a.total === 0 && list.filtered ? <NoMatch list={list} /> : children(a.rows, list)}
+      <Pager {...a} />
+      {rows.length >= MOST && <p className="muted">Only the latest {MOST.toLocaleString('en')} are listed here.</p>}
+    </>
+  );
 }

@@ -330,7 +330,14 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
                                 title="An amount like 1500.00, without commas"
                                 aria-label={`Amount for ${x.number}`}
                                 value={value(x)}
-                                onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value })}
+                                ref={(el) =>
+                                  el?.setCustomValidity(
+                                    isNumber(value(x)) && new Decimal(value(x)).greaterThan(x.balance)
+                                      ? `${x.number} has only ${money(x.balance)} left`
+                                      : '',
+                                  )
+                                }
+                                onChange={(e) => setAmounts({ ...amounts, [x.id]: e.target.value.replace(/,/g, '') })}
                               />
                             </td>
                             <td>

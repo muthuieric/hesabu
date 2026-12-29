@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Dialog, Empty, Load, Money, Page, Paged, Problem, Select, useCanEdit } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Page, Paged, Pager, Problem, Select, useCanEdit } from '../../components/ui';
+import { Filters, NoMatch, Th, useList } from '../../components/list';
 import { api, date, money, useGet, useSend } from '../../lib/api';
 
 export function MpesaReceipts() {
@@ -76,41 +77,10 @@ export function MpesaReceipts() {
                 </Paged>
               )}
             </section>
-            <section className="after">
-              <h2>Recorded</h2>
-              {d.recent.length === 0 ? (
-                <Empty>
-                  No M-Pesa payments have come in yet. <Link to="/connections">Check the connection</Link>
-                </Empty>
-              ) : (
-                <Paged rows={d.recent as any[]}>
-                  {(rows) => (
-                    <div className="scroll">
-                      <table>
-                        <tbody>
-                          {rows.map((r: any) => (
-                            <tr key={r.id}>
-                              <td>{date(r.received_on)}</td>
-                              <td>{r.trans_id.startsWith('PENDING') ? 'Number to follow' : r.trans_id}</td>
-                              <td>{r.contact}</td>
-                              <td>
-                                {r.number} {r.status === 'void' && <Badge s={['Void', 'plain']} />}
-                              </td>
-                              <td className="r">
-                                <Money v={r.amount} />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </Paged>
-              )}
-            </section>
           </>
         )}
       </Load>
+      <Recorded />
       {picked && <Allocate r={picked} onClose={() => setPicked(null)} />}
     </Page>
   );
@@ -153,5 +123,72 @@ function Allocate({ r, onClose }: { r: any; onClose: () => void }) {
         }}
       </Load>
     </Dialog>
+  );
+}
+
+/** Everything recorded so far, searched and sorted by the server. */
+function Recorded() {
+  const list = useList('date', 'desc'),
+    q = useGet(`/mpesa/recorded?${list.query.slice(1)}`, true);
+  return (
+    <section className="after">
+      <h2>Recorded</h2>
+      {(list.filtered || (q.data?.total ?? 0) > 5) && <Filters list={list} find="Receipt, customer, payment or amount" dates />}
+      <Load q={q}>
+        {(d) =>
+          d.rows.length === 0 ? (
+            list.filtered ? (
+              <NoMatch list={list} />
+            ) : (
+              <Empty>
+                No M-Pesa payments have come in yet. <Link to="/connections">Check the connection</Link>
+              </Empty>
+            )
+          ) : (
+            <>
+              <div className="scroll">
+                <table className="cards">
+                  <thead>
+                    <tr>
+                      <Th list={list} k="date" date>
+                        Date
+                      </Th>
+                      <Th list={list} k="code" date>
+                        Receipt
+                      </Th>
+                      <Th list={list} k="contact">
+                        Customer
+                      </Th>
+                      <Th list={list} k="number" date>
+                        Payment
+                      </Th>
+                      <Th list={list} k="amount" right>
+                        Amount
+                      </Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.rows.map((r: any) => (
+                      <tr key={r.id}>
+                        <td className="c-b">{date(r.received_on)}</td>
+                        <td className="c-a">{r.trans_id.startsWith('PENDING') ? 'Number to follow' : r.trans_id}</td>
+                        <td className="c-top">{r.contact}</td>
+                        <td className="c-st">
+                          {r.number} {r.status === 'void' && <Badge s={['Void', 'plain']} />}
+                        </td>
+                        <td className="r c-amt">
+                          <Money v={r.amount} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager {...d} size={list.size} set={list.turn} />
+            </>
+          )
+        }
+      </Load>
+    </section>
   );
 }

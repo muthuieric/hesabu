@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Filters, NoMatch, useList } from '../../components/list';
-import { Field, Load, Page, Pager, Problem, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Field, Load, Page, Pager, Problem, Text, useCanEdit, useOrg, PIN, PHONE } from '../../components/ui';
 import { api, trim, useGet, useSend } from '../../lib/api';
 import { Branches } from './Branches';
 import { FeaturePicker } from './FeaturePicker';
@@ -128,7 +128,7 @@ export function Settings({
             >
               <fieldset disabled={!owner}>
                 <Text label="Name" value={name} set={setName} required />
-                <Text label="KRA PIN" value={pin} set={setPin} />
+                <Text label="KRA PIN" value={pin} set={setPin} {...PIN} />
                 <div className="grid2">
                   <Text
                     label="Email"
@@ -137,7 +137,7 @@ export function Settings({
                     set={(email) => setExtra({ ...extra, email })}
                     hint="Customers reply to this address."
                   />
-                  <Text label="Phone" value={extra.phone} set={(phone) => setExtra({ ...extra, phone })} />
+                  <Text label="Phone" value={extra.phone} set={(phone) => setExtra({ ...extra, phone })} {...PHONE} />
                 </div>
                 <Text label="Address" value={extra.address} set={(address) => setExtra({ ...extra, address })} />
                 <Field label="How customers pay you" hint="Printed on every invoice, such as your till or paybill number.">

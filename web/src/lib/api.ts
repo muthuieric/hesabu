@@ -8,10 +8,23 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
+    /** One for each field the server refused, when it said which. */
+    public errors: { field: string; message: string }[] = [],
   ) {
     super(message);
   }
 }
+/** For answers that carry no message of their own, such as those of a proxy in front of the server. */
+const PLAIN: Record<number, string> = {
+  401: 'You were signed out. Sign in again.',
+  403: 'You do not have the rights for this.',
+  404: 'This was not found. It may have been removed.',
+  413: 'That is too large to send.',
+  429: 'Too many requests. Wait a minute and try again.',
+  502: 'The server is restarting. Try again in a moment.',
+  503: 'The server is busy. Try again in a moment.',
+  504: 'The server took too long. Try again.',
+};
 let orgId = '';
 export const setOrg = (id: string) => {
   orgId = id;
@@ -22,20 +35,29 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   try {
     r = await fetch(`/api${path}`, {
       method,
+      signal: AbortSignal.timeout(90_000),
       body: body === undefined ? undefined : JSON.stringify(body),
       headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...(org ? { 'x-org-id': org } : {}) },
     });
-  } catch {
-    throw new ApiError(0, 'Cannot reach the server. Check your connection and try again.');
+  } catch (e) {
+    if ((e as Error)?.name === 'TimeoutError')
+      throw new ApiError(
+        0,
+        method === 'GET' ? 'This took too long. Try again.' : 'No answer came in time. Check whether it was saved before you try again.',
+      );
+    throw new ApiError(
+      0,
+      navigator.onLine ? 'Cannot reach the server. Try again in a moment.' : 'You are offline. Connect to the internet and try again.',
+    );
   }
-  const text = await r.text();
+  const text = await r.text().catch(() => '');
   let data: any = null;
   try {
     data = text ? JSON.parse(text) : null;
   } catch {
     /* not JSON: a proxy error page */
   }
-  if (!r.ok) throw new ApiError(r.status, data?.message ?? `The server returned an error (${r.status}).`);
+  if (!r.ok) throw new ApiError(r.status, data?.message ?? PLAIN[r.status] ?? `The server returned an error (${r.status}).`, data?.errors);
   return data;
 }
 

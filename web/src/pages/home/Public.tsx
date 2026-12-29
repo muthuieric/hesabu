@@ -2,7 +2,7 @@ import { FormEvent, ReactNode, useEffect, useState } from 'react';
 import { Link, NavLink } from 'react-router-dom';
 import { Logo } from '../../components/Logo';
 import { Icon } from '../../components/nav';
-import { Field, Menu, Problem, Text } from '../../components/ui';
+import { Field, Menu, Problem, Text, PHONE } from '../../components/ui';
 import { api, useSend } from '../../lib/api';
 import { contactLink, useOptions } from './SignIn';
 
@@ -356,7 +356,7 @@ export function Contact() {
             <h2>Send a message</h2>
             <Text label="Your name" value={f.name} set={set('name')} required maxLength={100} autoComplete="name" />
             <Text label="Email" type="email" value={f.email} set={set('email')} required maxLength={200} autoComplete="email" />
-            <Text label="Phone (optional)" type="tel" value={f.phone} set={set('phone')} maxLength={30} autoComplete="tel" />
+            <Text label="Phone (optional)" value={f.phone} set={set('phone')} {...PHONE} autoComplete="tel" />
             <Field label="Message">
               {(id) => (
                 <textarea id={id} rows={5} required maxLength={2000} value={f.message} onChange={(e) => set('message')(e.target.value)} />

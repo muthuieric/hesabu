@@ -19,7 +19,7 @@ import { z } from 'zod';
 import { Needs } from '../common/access';
 import { gate } from '../common/gate';
 import { csv, sendFile } from '../common/files';
-import { Org, zDate, zId, zMoney, zName, Zod, zOptional, zText, zVoid } from '../common/http';
+import { Org, zDate, zId, zMoney, zName, Zod, zOptional, zText, zVoid, zPin } from '../common/http';
 import { dec, Decimal, str, sum } from '../common/money';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { Ledger, Line } from '../ledger/ledger';
@@ -27,13 +27,6 @@ import { payslipPdf } from './payslip-pdf';
 import { Loans } from './loans';
 import { CHECKED_THROUGH, computePayslip, ratesFor, withOvertime } from './rates';
 
-const zPin = z
-  .string()
-  .trim()
-  .toUpperCase()
-  .regex(/^([A-Z]\d{9}[A-Z])?$/, 'A KRA PIN looks like A123456789B')
-  .nullish()
-  .transform((v) => v || null);
 const Items = z
   .array(
     z

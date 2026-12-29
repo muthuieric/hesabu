@@ -44,7 +44,7 @@ export class EtimsPurchasesController {
           `SELECT p.id, p.supplier, p.supplier_pin, p.invoice_no::text AS invoice_no, p.receipt_type, p.sale_date, p.total, p.tax, p.status, p.error, p.data -> 'items' AS items,
                   p.document_id, p.expense_id, d.status AS cost_status, coalesce(d.number, e.number) AS cost_number, CASE WHEN p.expense_id IS NOT NULL THEN 'expense' ELSE d.kind END AS cost_kind
            FROM etims_purchases p LEFT JOIN documents d ON d.id = p.document_id LEFT JOIN expenses e ON e.id = p.expense_id
-           WHERE p.environment = $1 AND p.status IN ${SHOWN[q.show]} ORDER BY p.sale_date DESC, p.invoice_no DESC LIMIT 300`,
+           WHERE p.environment = $1 AND p.status IN ${SHOWN[q.show]} ORDER BY p.sale_date DESC, p.invoice_no DESC LIMIT 1000`,
           [s.environment],
         )
       ).rows;

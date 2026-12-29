@@ -151,7 +151,7 @@ export class OperatorBillingController {
         }),
         payments: (
           await tx.query(
-            'SELECT p.id, b.name, p.plan, p.amount, p.reference, p.paid_on, p.ends_on FROM subscription_payments p JOIN businesses() b ON b.id = p.org_id ORDER BY p.id DESC LIMIT 100',
+            'SELECT p.id, b.name, p.plan, p.amount, p.reference, p.paid_on, p.ends_on FROM subscription_payments p JOIN businesses() b ON b.id = p.org_id ORDER BY p.id DESC LIMIT 1000',
           )
         ).rows,
       };

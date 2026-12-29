@@ -21,7 +21,7 @@ import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
 import { z } from 'zod';
 import { allowed, AnyMember, Needs } from '../common/access';
-import { Org, OwnerOnly, SignedIn, User, zDate, zId, zName, Zod, zOptional } from '../common/http';
+import { Org, OwnerOnly, SignedIn, User, zDate, zId, zName, Zod, zOptional, zPhone, zPin } from '../common/http';
 import { listFields, paging, Where } from '../common/paging';
 import { audit, Ctx, Db } from '../db/db.service';
 import { Invites } from '../auth/invites';
@@ -49,7 +49,7 @@ const zFeatures = z
   .transform((f) => [...new Set(f)]);
 const Create = z.object({
   name: zName(120),
-  taxPin: zOptional(30),
+  taxPin: zPin,
   currency: z
     .string()
     .regex(/^[A-Z]{3}$/)
@@ -59,13 +59,13 @@ const Create = z.object({
 });
 const Update = z.object({
   name: zName(120),
-  taxPin: zOptional(30),
+  taxPin: zPin,
   lockDate: zDate.nullable(),
   email: z
     .union([z.literal(''), z.email()])
     .nullish()
     .transform((v) => v || null),
-  phone: zOptional(40),
+  phone: zPhone,
   address: zOptional(300),
   paymentDetails: zOptional(500),
 });

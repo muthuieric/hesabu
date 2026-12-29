@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { Public, SignedIn, User, Zod, zName, zOptional } from '../common/http';
+import { Public, SignedIn, User, Zod, zName, zOptional, zPhone } from '../common/http';
 import { Limits, network } from '../common/limits';
 import { listFields, paging } from '../common/paging';
 import { Db } from '../db/db.service';
@@ -25,7 +25,7 @@ const Ask = z
     kind: z.enum(['access', 'message']),
     name: zName(100),
     email: zInviteEmail,
-    phone: zOptional(30),
+    phone: zPhone,
     business: zOptional(120),
     message: zOptional(2000),
     /** A box people never see. Only programs that fill in everything write in it. */

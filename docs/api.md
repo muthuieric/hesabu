@@ -66,3 +66,14 @@ For anything else, open the browser's developer tools while you do it in Hesabu,
 To be safe when a connection drops, look for what you were adding before you send it again. Put your own order number in `reference`, and search for it with `&q=`.
 
 These addresses can change between versions. Read this file again after an upgrade.
+
+## When something is wrong
+
+Every refusal has a `message` that can be shown to a person. When fields are wrong (status 400), `errors` names each one:
+
+```json
+{ "message": "Contact: Choose one from the list\nLine 2, unit price: Enter a number like \"1500.00\"",
+  "errors": [{ "field": "contactId", "message": "Choose one from the list" }, { "field": "lines.1.unitPrice", "message": "Enter a number like \"1500.00\"" }] }
+```
+
+A fault in Hesabu itself (status 500) has a `reference`. The same reference is in the server's log.

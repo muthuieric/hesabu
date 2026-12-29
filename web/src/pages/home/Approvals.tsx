@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Badge, Dialog, Field, Load, Money, Page, Paged, Problem, useCanEdit } from '../../components/ui';
+import { Badge, Dialog, Field, Load, Money, Page, Problem, useCanEdit } from '../../components/ui';
+import { Rows } from '../../components/list';
 import { api, useGet, useSend } from '../../lib/api';
 
 const STATUS: Record<string, [string, string]> = {
@@ -70,7 +71,23 @@ export function Approvals() {
       {(done.data?.rows.length ?? 0) > 0 && (
         <section>
           <h2>Decided</h2>
-          <Paged rows={done.data.rows as any[]}>
+          <Rows
+            rows={done.data.rows as any[]}
+            find="What, who or amount"
+            words={(a) => [a.summary, a.requested_by, a.decided_by, a.note, a.amount]}
+            columns={{ date: (a) => a.decided_at }}
+            sort="date"
+            day={(a) => a.decided_at}
+            choices={[
+              {
+                k: 'status',
+                label: 'Show',
+                all: 'All',
+                options: Object.entries(STATUS).map(([k, v]) => [k, v[0]] as [string, string]),
+                test: (a, v) => a.status === v,
+              },
+            ]}
+          >
             {(rows) => (
               <ul className="log">
                 {rows.map((a: any) => (
@@ -85,7 +102,7 @@ export function Approvals() {
                 ))}
               </ul>
             )}
-          </Paged>
+          </Rows>
         </section>
       )}
       {no && <Decline a={no} onClose={() => setNo(null)} />}

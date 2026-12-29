@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
+import { arrange, Filters, NoMatch, Pick, Rows, Th, useList } from '../../components/list';
 import {
   Badge,
   Dialog,
@@ -8,7 +8,6 @@ import {
   Load,
   Money,
   Page,
-  Paged,
   Pager,
   Problem,
   RowMenu,
@@ -373,16 +372,30 @@ function History({ i, onClose }: { i: any; onClose: () => void }) {
           all.length === 0 ? (
             <p>Nothing has moved yet.</p>
           ) : (
-            <Paged rows={all}>
-              {(rows) => (
+            <Rows
+              rows={all}
+              find="What, branch or batch"
+              words={(m) => [m.note, m.location, m.batch]}
+              columns={{ date: (m) => m.id, quantity: (m) => m.quantity, value: (m) => m.value }}
+              numbers={['date', 'quantity', 'value']}
+              sort="date"
+              day={(m) => m.move_date}
+            >
+              {(rows, list) => (
                 <div className="scroll">
                   <table className="small">
                     <thead>
                       <tr>
-                        <th>Date</th>
+                        <Th list={list} k="date" date>
+                          Date
+                        </Th>
                         <th>What</th>
-                        <th className="r">Quantity</th>
-                        <th className="r">Value</th>
+                        <Th list={list} k="quantity" right>
+                          Quantity
+                        </Th>
+                        <Th list={list} k="value" right>
+                          Value
+                        </Th>
                       </tr>
                     </thead>
                     <tbody>
@@ -409,7 +422,7 @@ function History({ i, onClose }: { i: any; onClose: () => void }) {
                   </table>
                 </div>
               )}
-            </Paged>
+            </Rows>
           )
         }
       </Load>

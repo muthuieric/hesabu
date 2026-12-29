@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Paged, Dialog, Empty, Load, Page, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Dialog, Empty, Load, Page, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Rows, Th } from '../../components/list';
 import { api, date, today, trim, useGet, useSend } from '../../lib/api';
 export const LEAVE: [string, string][] = [
   ['annual', 'Annual leave'],
@@ -100,16 +101,33 @@ export function Leave() {
               {d.entries.length > 0 && (
                 <section className="after">
                   <h2>Recorded</h2>
-                  <Paged rows={d.entries as any[]}>
-                    {(rows) => (
+                  <Rows
+                    rows={d.entries as any[]}
+                    find="Employee or note"
+                    words={(l) => [l.name, l.note]}
+                    columns={{ name: (l) => l.name, kind: (l) => l.kind, starts: (l) => l.starts, days: (l) => l.days }}
+                    numbers={['days']}
+                    sort="starts"
+                    day={(l) => l.starts}
+                    choices={[{ k: 'kind', label: 'Kind', all: 'All', options: LEAVE, test: (l, v) => l.kind === v }]}
+                  >
+                    {(rows, list) => (
                       <div className="scroll">
                         <table>
                           <thead>
                             <tr>
-                              <th>Employee</th>
-                              <th>Kind</th>
-                              <th>Dates</th>
-                              <th className="r">Days</th>
+                              <Th list={list} k="name">
+                                Employee
+                              </Th>
+                              <Th list={list} k="kind">
+                                Kind
+                              </Th>
+                              <Th list={list} k="starts" date>
+                                Dates
+                              </Th>
+                              <Th list={list} k="days" right>
+                                Days
+                              </Th>
                               <th>
                                 <span className="sr">Actions</span>
                               </th>
@@ -144,7 +162,7 @@ export function Leave() {
                         </table>
                       </div>
                     )}
-                  </Paged>
+                  </Rows>
                 </section>
               )}
               {adding && <AddLeave people={d.people} onClose={() => setAdding(false)} />}

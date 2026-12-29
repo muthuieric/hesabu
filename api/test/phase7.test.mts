@@ -408,7 +408,7 @@ test('VAT lines add up to the VAT summary, and costs without eTIMS are found', a
         paidFromId: acc['1000'],
         total: '1160',
         taxRateId: vat,
-        supplierPin: 'P1',
+        supplierPin: 'P051234567A',
         ...o,
       })
     ).id;

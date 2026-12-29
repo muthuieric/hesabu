@@ -14,7 +14,9 @@ import {
   Problem,
   Text,
   useCanEdit,
+  PHONE,
 } from '../../components/ui';
+import { Rows, Th } from '../../components/list';
 import { api, date, today, useGet, useSend } from '../../lib/api';
 import { EditContact } from './Contacts';
 import { Files } from './document-dialogs';
@@ -186,7 +188,14 @@ function Notes({ c, edit }: { c: any; edit: boolean }) {
       {c.notes.length === 0 ? (
         <p className="muted">Nothing written yet. Notes with a date come back on Home when it is time to call.</p>
       ) : (
-        <Paged rows={c.notes as any[]}>
+        <Rows
+          rows={c.notes as any[]}
+          find="Words in a note"
+          words={(n) => [n.body, n.person]}
+          columns={{}}
+          sort=""
+          day={(n) => n.created_at}
+        >
           {(rows) => (
             <ul className="notes-list">
               {rows.map((n) => {
@@ -219,7 +228,7 @@ function Notes({ c, edit }: { c: any; edit: boolean }) {
               })}
             </ul>
           )}
-        </Paged>
+        </Rows>
       )}
     </section>
   );
@@ -239,7 +248,7 @@ function PersonDialog({ contact, p, onClose }: { contact: string; p: any; onClos
         <div className="grid2">
           <Text label="Name" value={f.name} set={set('name')} required maxLength={120} />
           <Text label="Job" value={f.job} set={set('job')} maxLength={80} />
-          <Text label="Phone" type="tel" value={f.phone} set={set('phone')} maxLength={40} />
+          <Text label="Phone" value={f.phone} set={set('phone')} {...PHONE} />
           <Text label="Email" type="email" value={f.email} set={set('email')} />
         </div>
         <Problem error={send.error} />
@@ -256,34 +265,60 @@ function Papers({ c }: { c: any }) {
   if (!c.documents.length) return <div className="empty">Nothing has been sent or received yet.</div>;
   return <DocumentTable rows={c.documents} />;
 }
+const KINDS: Record<string, string> = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v.one[0].toUpperCase() + v.one.slice(1)]));
 /** Invoices, quotes and the rest in one table. Also used on a project. */
 export function DocumentTable({ rows }: { rows: any[] }) {
   return (
-    <Paged rows={rows}>
-      {(page) => (
+    <Rows
+      rows={rows}
+      find="Number or amount"
+      words={(x) => [x.number, x.total, KINDS[x.kind]]}
+      columns={{ number: (x) => x.number, kind: (x) => KINDS[x.kind], date: (x) => x.issue_date, total: (x) => x.total }}
+      numbers={['total']}
+      sort="date"
+      day={(x) => x.issue_date}
+      choices={[
+        {
+          k: 'kind',
+          label: 'Kind',
+          all: 'All',
+          options: [...new Set(rows.map((x) => x.kind as string))].map((k) => [k, KINDS[k]] as [string, string]),
+          test: (x, v) => x.kind === v,
+        },
+      ]}
+    >
+      {(page, list) => (
         <div className="scroll">
-          <table>
+          <table className="cards">
             <thead>
               <tr>
-                <th>Number</th>
-                <th>Kind</th>
-                <th>Date</th>
+                <Th list={list} k="number" date>
+                  Number
+                </Th>
+                <Th list={list} k="kind">
+                  Kind
+                </Th>
+                <Th list={list} k="date" date>
+                  Date
+                </Th>
                 <th>Status</th>
-                <th className="r">Total</th>
+                <Th list={list} k="total" right>
+                  Total
+                </Th>
               </tr>
             </thead>
             <tbody>
               {page.map((x) => (
                 <tr key={x.id}>
-                  <td>
+                  <td className="c-a">
                     <Link to={`${PATH[x.kind as Kind]}/${x.id}`}>{x.number ?? 'Draft'}</Link>
                   </td>
-                  <td>{T[x.kind as Kind].one[0].toUpperCase() + T[x.kind as Kind].one.slice(1)}</td>
-                  <td className="nowrap">{date(x.issue_date)}</td>
-                  <td>
+                  <td className="c-top">{KINDS[x.kind]}</td>
+                  <td className="nowrap c-b">{date(x.issue_date)}</td>
+                  <td className="c-st">
                     <Badge s={docStatus(x)} />
                   </td>
-                  <td className="r nowrap">
+                  <td className="r nowrap c-amt">
                     {x.currency} <Money v={x.total} />
                   </td>
                 </tr>
@@ -292,6 +327,6 @@ export function DocumentTable({ rows }: { rows: any[] }) {
           </table>
         </div>
       )}
-    </Paged>
+    </Rows>
   );
 }

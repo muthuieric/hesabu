@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Field, Loading, Page, Problem, BranchSelect, ProjectSelect, Select, Text, useAccounts, useHas, useOrg } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
@@ -100,6 +100,17 @@ function Editor({
     [extra, setExtra] = useState(!!(projectId || branch || currency !== org.currency || (!theirs && reference))),
     [adding, setAdding] = useState(false);
   const sourceId = copied ? doc.id : (old?.source_id ?? null);
+
+  // Closing the tab with something unsaved asks first.
+  const now = JSON.stringify([contactId, issue, due, reference, notes, lines.map(({ key: _, ...l }) => l)]),
+    [first] = useState(now),
+    unsaved = now !== first;
+  useEffect(() => {
+    if (!unsaved) return;
+    const stop = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener('beforeunload', stop);
+    return () => window.removeEventListener('beforeunload', stop);
+  }, [unsaved]);
 
   // If posting fails after the draft was saved, trying again reuses that draft instead of making another.
   const [savedId, setSavedId] = useState(id);

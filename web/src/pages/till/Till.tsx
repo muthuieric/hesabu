@@ -15,6 +15,7 @@ import {
   useCanEdit,
   useOrg,
 } from '../../components/ui';
+import { Rows, Th } from '../../components/list';
 import { api, ApiError, date, Decimal, isNumber, money, queryClient, setOrg, trim, useGet, useSend } from '../../lib/api';
 import { lineNet } from '../sales/Lines';
 import { Item, keep, Kept, kept, queue, queued, Sale, Waiting } from './offline';
@@ -766,36 +767,56 @@ function Past({ onClose }: { onClose: () => void }) {
           rows.length === 0 ? (
             <p>No till has been opened yet.</p>
           ) : (
-            <div className="scroll">
-              <table className="small">
-                <thead>
-                  <tr>
-                    <th>Till</th>
-                    <th className="r">Sales</th>
-                    <th className="r">Total</th>
-                    <th className="r">Difference</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.map((s) => (
-                    <tr key={s.id}>
-                      <td>
-                        {s.till}
-                        <small>
-                          {date(s.opened_at)}, {s.opened_by}
-                          {s.note && `. ${s.note}`}
-                        </small>
-                      </td>
-                      <td className="r num">{s.sales}</td>
-                      <td className="r">
-                        <Money v={s.total} />
-                      </td>
-                      <td className="r">{s.closed_at ? <Money v={s.difference} /> : 'Open'}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <Rows
+              rows={rows}
+              find="Till, person or note"
+              words={(s) => [s.till, s.opened_by, s.note]}
+              columns={{ date: (s) => s.opened_at, sales: (s) => s.sales, total: (s) => s.total, difference: (s) => s.difference }}
+              numbers={['sales', 'total', 'difference']}
+              sort="date"
+              day={(s) => s.opened_at}
+            >
+              {(rows, list) => (
+                <div className="scroll">
+                  <table className="small">
+                    <thead>
+                      <tr>
+                        <Th list={list} k="date" date>
+                          Day and till
+                        </Th>
+                        <Th list={list} k="sales" right>
+                          Sales
+                        </Th>
+                        <Th list={list} k="total" right>
+                          Total
+                        </Th>
+                        <Th list={list} k="difference" right>
+                          Difference
+                        </Th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rows.map((s) => (
+                        <tr key={s.id}>
+                          <td>
+                            {s.till}
+                            <small>
+                              {date(s.opened_at)}, {s.opened_by}
+                              {s.note && `. ${s.note}`}
+                            </small>
+                          </td>
+                          <td className="r num">{s.sales}</td>
+                          <td className="r">
+                            <Money v={s.total} />
+                          </td>
+                          <td className="r">{s.closed_at ? <Money v={s.difference} /> : 'Open'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </Rows>
           )
         }
       </Load>

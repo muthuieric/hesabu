@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Dialog, Empty, Face, Load, Money, Page, Pager, Problem, Text, useCanEdit } from '../../components/ui';
+import { Dialog, Empty, Face, Load, Money, Page, Pager, Problem, Text, useCanEdit, PHONE, PIN } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
 import { api, date, tell, today, useGet, useSend } from '../../lib/api';
 
@@ -16,6 +16,8 @@ export function EditContact({ kind, c, onClose, saved }: { kind: Kind; c?: any; 
     creditLimit: c?.credit_limit ?? '',
   });
   const [quiet, setQuiet] = useState<boolean>(c?.no_reminders ?? false),
+    others = useGet<{ id: string; name: string }[]>(`/contacts?kind=${kind}`).data ?? [],
+    twin = others.find((o) => o.id !== c?.id && o.name.trim().toLowerCase() === f.name.trim().toLowerCase()),
     body = { ...f, creditLimit: f.creditLimit.trim() || null, noReminders: quiet };
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
   const send = useSend(
@@ -34,11 +36,12 @@ export function EditContact({ kind, c, onClose, saved }: { kind: Kind; c?: any; 
           send.mutate(undefined);
         }}
       >
-        <Text label="Name" value={f.name} set={set('name')} required />
+        <Text label="Name" value={f.name} set={set('name')} required maxLength={160} />
+        {twin && <p className="notice warn">You already have {twin.name}. Save only if this is someone else.</p>}
         <div className="grid2">
           <Text label="Email" type="email" value={f.email} set={set('email')} />
-          <Text label="Phone" value={f.phone} set={set('phone')} />
-          <Text label="KRA PIN" value={f.taxPin} set={set('taxPin')} />
+          <Text label="Phone" value={f.phone} set={set('phone')} {...PHONE} />
+          <Text label="KRA PIN" value={f.taxPin} set={set('taxPin')} {...PIN} />
           <Text label="Address" value={f.address} set={set('address')} />
           {kind === 'customer' && (
             <Text

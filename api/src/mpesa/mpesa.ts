@@ -15,6 +15,7 @@ import {
   ParseUUIDPipe,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import { createHash, randomBytes } from 'node:crypto';
@@ -23,6 +24,7 @@ import { Needs } from '../common/access';
 import { Org, OwnerOnly, Public, Zod, zId, zOptional, zText } from '../common/http';
 import { every, todayHere } from '../common/jobs';
 import { dec, str } from '../common/money';
+import { listFields, orderBy, paging, Where } from '../common/paging';
 import { open, seal } from '../common/secrets';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { env } from '../env';
@@ -55,6 +57,8 @@ const Ask = z.object({
   phone: zText(20),
   amount: z.string().regex(/^[1-9]\d{0,6}$/, 'M-Pesa prompts need whole shillings, such as 1500'),
 });
+const List = z.object(listFields);
+const SORT = { date: 'm.received_on', code: 'm.trans_id', contact: 'lower(c.name)', number: 'p.number', amount: 'm.amount' };
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 export function phoneNumber(s: string) {
@@ -421,15 +425,27 @@ export class MpesaController {
     return this.db.run(ctx, async (tx) => ({
       waiting: (
         await tx.query(
-          'SELECT id, trans_id, received_on, amount, reference, payer, note FROM mpesa_receipts WHERE payment_id IS NULL AND NOT is_dismissed ORDER BY received_on, created_at LIMIT 200',
-        )
-      ).rows,
-      recent: (
-        await tx.query(
-          'SELECT m.id, m.trans_id, m.received_on, m.amount, m.reference, m.payer, p.number, p.status, c.name AS contact FROM mpesa_receipts m JOIN payments p ON p.id = m.payment_id JOIN contacts c ON c.id = p.contact_id ORDER BY m.created_at DESC LIMIT 50',
+          'SELECT id, trans_id, received_on, amount, reference, payer, note FROM mpesa_receipts WHERE payment_id IS NULL AND NOT is_dismissed ORDER BY received_on, created_at LIMIT 1000',
         )
       ).rows,
     }));
+  }
+  /** Everything recorded so far, a page at a time. */
+  @Get('recorded')
+  recorded(@Org() ctx: Ctx, @Query(new Zod(List)) q: z.infer<typeof List>) {
+    const p = paging(q.page, q.size),
+      where = new Where()
+        .add('m.payment_id IS NOT NULL')
+        .search(q.q, ['m.trans_id', 'm.reference', 'm.payer', 'p.number', 'c.name'], 'm.amount')
+        .dates('m.received_on', q.from, q.to);
+    const from = `FROM mpesa_receipts m JOIN payments p ON p.id = m.payment_id JOIN contacts c ON c.id = p.contact_id ${where}`;
+    return this.db.run(ctx, async (tx) => {
+      const rows = await tx.query(
+        `SELECT m.id, m.trans_id, m.received_on, m.amount, m.reference, m.payer, p.number, p.status, c.name AS contact ${from} ${orderBy(SORT, q, 'm.received_on DESC, m.created_at DESC', 'm.created_at DESC, m.id')} LIMIT ${p.limit} OFFSET ${p.offset}`,
+        where.args,
+      );
+      return p.result(rows.rows, (await tx.query(`SELECT count(*)::int AS n ${from}`, where.args)).rows[0].n);
+    });
   }
   @Post('receipts/:id/allocate')
   allocate(

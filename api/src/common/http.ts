@@ -12,6 +12,7 @@ import {
   SetMetadata,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { randomBytes } from 'node:crypto';
 import { z, ZodType } from 'zod';
 import type { AppUser } from '../auth/sessions';
 import type { Ctx } from '../db/db.service';
@@ -39,9 +40,62 @@ export class Zod<T> implements PipeTransform<unknown, T> {
   transform(value: unknown): T {
     const r = this.schema.safeParse(value);
     if (r.success) return r.data;
-    const i = r.error.issues[0];
-    throw new BadRequestException(i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message);
+    // One message for each field, in words, with the field's own name so that a program can place it too.
+    const errors = r.error.issues
+      .filter((i, n, all) => all.findIndex((x) => x.path.join('.') === i.path.join('.')) === n)
+      .slice(0, 8)
+      .map((i) => ({ field: i.path.join('.'), message: said(i) }));
+    throw new BadRequestException({
+      message: errors.map((e) => (e.field ? `${named(e.field)}: ${e.message}` : e.message)).join('\n'),
+      errors,
+    });
   }
+}
+const ROWS: Record<string, string> = { lines: 'Line', allocations: 'Row' };
+/** lines.0.unitPrice as "Line 1, unit price", and contactId as "Contact". */
+export const named = (path: string) => {
+  const parts: string[] = [];
+  for (const p of path.split('.')) {
+    if (/^\d+$/.test(p)) {
+      const of = parts.pop();
+      parts.push(`${(of && ROWS[of]) ?? 'Row'} ${Number(p) + 1}`);
+    } else parts.push(p);
+  }
+  const text = parts
+    .map((p) => (/ /.test(p) ? p : p.replace(/(?<=.)Ids?$/, '').replace(/[A-Z]/g, (c) => ` ${c.toLowerCase()}`)))
+    .join(', ');
+  return (text[0].toUpperCase() + text.slice(1)).replace(/\bpin\b/gi, 'PIN').replace(/^Etims\b/, 'eTIMS');
+};
+/** What is wrong, in plain words. Messages written for a rule are kept, and only the library's own are replaced. */
+function said(i: z.core.$ZodIssue): string {
+  if (!/^(Invalid|Too (big|small)|Unrecognized)/.test(i.message)) return i.message;
+  if (i.code === 'invalid_type')
+    return i.input === undefined || /received (undefined|null)/.test(i.message)
+      ? 'This is required'
+      : 'This is not the kind of value expected';
+  if (i.code === 'invalid_format')
+    return i.format === 'email'
+      ? 'Enter an email address like name@example.com'
+      : i.format === 'uuid'
+        ? 'Choose one from the list'
+        : 'This is not written the right way';
+  if (i.code === 'too_big')
+    return i.origin === 'string'
+      ? `Use at most ${i.maximum} characters`
+      : i.origin === 'array'
+        ? `At most ${i.maximum} are allowed`
+        : `No more than ${i.maximum}`;
+  if (i.code === 'too_small')
+    return i.origin === 'string'
+      ? Number(i.minimum) <= 1
+        ? 'This is required'
+        : `Use at least ${i.minimum} characters`
+      : i.origin === 'array'
+        ? `At least ${i.minimum} is needed`
+        : `At least ${i.minimum}`;
+  if (i.code === 'invalid_value') return 'Choose one of the options';
+  if (i.code === 'invalid_union') return 'This is not written the right way';
+  return i.message;
 }
 
 const realDate = (s: string) => {
@@ -80,6 +134,22 @@ export const zOptional = (max = 200) =>
     .transform((v) => v || null);
 /** A name, on one line. */
 export const zName = (max = 100) => zText(max).transform((s) => s.replace(/\s+/g, ' '));
+/** Empty is allowed, because many people and small suppliers give none. */
+export const zPin = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^([A-Z]\d{9}[A-Z])?$/, 'A KRA PIN looks like A123456789B')
+  .nullish()
+  .transform((v) => v || null);
+export const zPhone = z
+  .string()
+  .trim()
+  .max(40)
+  .regex(/^(\+?[\d\s()./-]*)$/, 'Use digits only, like 0712 345 678')
+  .refine((v) => !v || v.replace(/\D/g, '').length >= 7, 'That number is too short')
+  .nullish()
+  .transform((v) => v || null);
 export const zId = z.uuid();
 export const zVoid = z.object({ date: zDate });
 
@@ -97,7 +167,9 @@ export class ErrorFilter implements ExceptionFilter {
     if (e instanceof HttpException) {
       const body = e.getResponse() as any;
       const m = typeof body === 'string' ? body : body.message;
-      return res.status(e.getStatus()).json({ message: Array.isArray(m) ? m.join(', ') : m });
+      return res
+        .status(e.getStatus())
+        .json({ message: Array.isArray(m) ? m.join(', ') : m, ...(Array.isArray(body?.errors) ? { errors: body.errors } : {}) });
     }
     if (typeof e?.code === 'string' && e.code.startsWith('HB')) return res.status(409).json({ message: e.message });
     if (e?.code === '23505') return res.status(409).json({ message: 'That already exists.' });
@@ -119,7 +191,14 @@ export class ErrorFilter implements ExceptionFilter {
     if (typeof e?.type === 'string' && e.status === 400) return res.status(400).json({ message: 'The request could not be read.' });
     if (e instanceof URIError) return res.status(400).json({ message: 'That address is not valid.' });
     if (e?.type === 'entity.too.large') return res.status(413).json({ message: 'That file is too big. The limit is 5 MB.' });
-    this.log.error(e?.stack ?? e);
-    res.status(500).json({ message: 'Something went wrong. Please try again.' });
+    // The same reference is in the log, so a report from a person leads straight to what happened.
+    const reference = randomBytes(4).toString('hex').toUpperCase();
+    this.log.error(`[${reference}] ${e?.stack ?? e}`);
+    res
+      .status(500)
+      .json({
+        message: `Something went wrong. Please try again. If it keeps happening, give this reference: ${reference}.`,
+        reference,
+      });
   }
 }

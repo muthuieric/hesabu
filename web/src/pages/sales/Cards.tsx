@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Dialog, Empty, Load, Money, Page, Paged, Problem, Select, useCanEdit } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Page, Paged, Pager, Problem, Select, useCanEdit } from '../../components/ui';
+import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
 import { api, date, money, useGet, useSend } from '../../lib/api';
 
 export function CardPayments() {
@@ -75,55 +76,10 @@ export function CardPayments() {
                 </Paged>
               )}
             </section>
-            <section className="after">
-              <h2>Recorded</h2>
-              {d.recent.length === 0 ? (
-                <Empty>
-                  No card payments have come in yet. <Link to="/connections">Check the connection</Link>
-                </Empty>
-              ) : (
-                <Paged rows={d.recent as any[]}>
-                  {(rows) => (
-                    <div className="scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>Date</th>
-                            <th>For</th>
-                            <th>Customer</th>
-                            <th>Payment</th>
-                            <th className="r">Fee</th>
-                            <th className="r">Amount</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {rows.map((r: any) => (
-                            <tr key={r.id}>
-                              <td>{date(r.paid_on)}</td>
-                              <td>{r.invoice}</td>
-                              <td>{r.contact}</td>
-                              <td>
-                                {r.is_live ? r.number : <Badge s={['Test, not in your books', 'warn']} />}{' '}
-                                {r.status === 'void' && <Badge s={['Void', 'plain']} />}
-                              </td>
-                              <td className="r">
-                                <Money v={r.fee} />
-                              </td>
-                              <td className="r">
-                                <Money v={r.amount} />
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  )}
-                </Paged>
-              )}
-            </section>
           </>
         )}
       </Load>
+      <Recorded />
       {picked && <Allocate r={picked} onClose={() => setPicked(null)} />}
     </Page>
   );
@@ -166,5 +122,83 @@ function Allocate({ r, onClose }: { r: any; onClose: () => void }) {
         }}
       </Load>
     </Dialog>
+  );
+}
+
+/** Everything recorded so far, searched and sorted by the server. */
+function Recorded() {
+  const list = useList('date', 'desc', ['show']),
+    q = useGet(`/cards/recorded?${list.query.slice(1)}`, true);
+  return (
+    <section className="after">
+      <h2>Recorded</h2>
+      {(list.filtered || (q.data?.total ?? 0) > 5) && (
+        <Filters list={list} find="Invoice, customer, payment or amount" dates>
+          <Pick list={list} k="show" label="Show" all="Live payments" options={[['test', 'Test payments']]} />
+        </Filters>
+      )}
+      <Load q={q}>
+        {(d) =>
+          d.rows.length === 0 ? (
+            list.filtered ? (
+              <NoMatch list={list} />
+            ) : (
+              <Empty>
+                No card payments have come in yet. <Link to="/connections">Check the connection</Link>
+              </Empty>
+            )
+          ) : (
+            <>
+              <div className="scroll">
+                <table className="cards">
+                  <thead>
+                    <tr>
+                      <Th list={list} k="date" date>
+                        Date
+                      </Th>
+                      <Th list={list} k="invoice" date>
+                        For
+                      </Th>
+                      <Th list={list} k="contact">
+                        Customer
+                      </Th>
+                      <Th list={list} k="number" date>
+                        Payment
+                      </Th>
+                      <Th list={list} k="fee" right>
+                        Fee
+                      </Th>
+                      <Th list={list} k="amount" right>
+                        Amount
+                      </Th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {d.rows.map((r: any) => (
+                      <tr key={r.id}>
+                        <td className="c-b">{date(r.paid_on)}</td>
+                        <td className="c-a">{r.invoice}</td>
+                        <td className="c-top">{r.contact}</td>
+                        <td className="c-st">
+                          {r.is_live ? r.number : <Badge s={['Test, not in your books', 'warn']} />}{' '}
+                          {r.status === 'void' && <Badge s={['Void', 'plain']} />}
+                        </td>
+                        <td className="r c-no">
+                          <Money v={r.fee} />
+                        </td>
+                        <td className="r c-amt">
+                          <Money v={r.amount} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <Pager {...d} size={list.size} set={list.turn} />
+            </>
+          )
+        }
+      </Load>
+    </section>
   );
 }

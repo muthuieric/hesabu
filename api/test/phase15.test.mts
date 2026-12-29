@@ -146,7 +146,7 @@ test('a paid card settles the invoice in full and records the fee, once', async 
   assert.deepEqual([await bal('Paystack Balance'), await bal('Bank and M-Pesa Charges')], ['971.50', '29.00']);
   const got = (await boss.ok('GET', '/payments?kind=received')).rows.filter((p: any) => p.documents === d.number);
   assert.deepEqual([got.length, got[0].method, got[0].amount], [1, 'card', '1000.50']);
-  assert.equal((await boss.ok('GET', '/cards')).recent[0].number, got[0].number);
+  assert.equal((await boss.ok('GET', '/cards/recorded')).rows[0].number, got[0].number);
   assert.equal(await status(customer, 'POST', `/shared/${t}/card`, { email: 'a@b.co' }), 400);
   assert.ok(id);
 });
@@ -219,7 +219,7 @@ test('strangers, other businesses and forged messages get nowhere', async () => 
   assert.equal(await tell('not-ours'), 200);
   assert.equal(await tell('11111111-1111-4111-8111-111111111111'), 200);
   assert.equal(asked.length, n, 'unknown payments are not even looked up');
-  assert.deepEqual((await other.ok('GET', '/cards')).recent, []);
+  assert.deepEqual((await other.ok('GET', '/cards/recorded')).rows, []);
   assert.equal((await other.ok('GET', '/cards/settings')).settings, null);
   badUrl = 'https://checkout.paystack.com.evil.example/x';
   assert.equal(await status(customer, 'POST', `/shared/${two.t}/card`, { email: 'a@b.co' }), 502);

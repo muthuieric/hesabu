@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AssistantContext, AssistantPanel, useAssistant } from '../components/Assistant';
+import { Crash, Offline } from '../components/Crash';
 import { Logo } from '../components/Logo';
 import { Search } from '../components/Search';
 import { findSection, Icon, newFor, Section, sectionsFor } from '../components/nav';
@@ -175,6 +176,7 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
           </aside>
           <main key={org.id}>
             <Asked invitations={me.invitations} choose={choose} />
+            <Offline />
             <SentForApproval />
             <PayUp owner={org.role === 'owner'} />
             {here?.section.name === 'Settings' && loc.pathname !== '/settings' && (
@@ -188,7 +190,9 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
               </p>
             )}
             <TabsContext.Provider value={tabBar}>
-              <AppRoutes me={me} />
+              <Crash at={loc.pathname}>
+                <AppRoutes me={me} />
+              </Crash>
             </TabsContext.Provider>
           </main>
           <nav className="bar" aria-label="Main, on phones">

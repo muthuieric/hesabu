@@ -217,7 +217,7 @@ test('unbilled hours and expenses go on an invoice once, and come back if it is 
 
 test('notes, people and follow-ups belong to those who look after that contact', async () => {
   const c = `/contacts/${customer}`;
-  const person = (await sales.ok('POST', `${c}/people`, { name: 'Amina', job: 'Manager', phone: '0700', email: '' })).id;
+  const person = (await sales.ok('POST', `${c}/people`, { name: 'Amina', job: 'Manager', phone: '0700 000 000', email: '' })).id;
   await sales.ok('PUT', `${c}/people/${person}`, { name: 'Amina Ali', email: 'a@test.local' });
   const note = (await sales.ok('POST', `${c}/notes`, { body: 'Wants a price for the roof', followUp: day(-1) })).id;
   const d = await owner.ok('GET', c);

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Dialog, Field, Load, Problem, Select, Text } from '../../components/ui';
+import { Dialog, Field, Load, Problem, Select, Text, PHONE } from '../../components/ui';
 import { api, Decimal, download, FileOf, money, shrink, today, upload, useGet, useSend } from '../../lib/api';
 export function EmailDialog({ id, onClose }: { id: string; onClose: () => void }) {
   const draft = useGet<{ to: string; subject: string; message: string }>(`/documents/${id}/email`);
@@ -158,7 +158,7 @@ export function MpesaDialog({ d, onClose }: { d: any; onClose: () => void }) {
       >
         <p>The customer gets a prompt on their phone and enters their PIN. The payment is recorded when Safaricom confirms it.</p>
         <div className="grid2">
-          <Text label="Phone number" type="tel" value={phone} set={setPhone} required />
+          <Text label="Phone number" value={phone} set={setPhone} required {...PHONE} />
           <Text label="Amount, whole shillings" value={amount} set={setAmount} required inputMode="numeric" pattern="\s*[1-9]\d*\s*" />
         </div>
         <Problem error={send.error} />
