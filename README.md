@@ -264,7 +264,7 @@ see and download everything, but not add to it. If your own business in Hesabu h
 itself. Read `docs/data-protection.md` first.
 
 A plan can limit how many people a business has. To offer one monthly and yearly, add it twice with the same name. If your own business has a live M-Pesa paybill and
-`PUBLIC_URL` is set, owners can pay from the Subscription page with a prompt on their phone. **Tested only against a stand-in for Safaricom, not with live money.** Cards are not taken.
+`PUBLIC_URL` is set, owners can pay from the Subscription page with a prompt on their phone. **Tested only against a stand-in for Safaricom, not with live money.** Subscriptions cannot be paid by card yet.
 
 ## Terms and privacy
 
@@ -309,6 +309,21 @@ and come off each payroll by themselves. Fringe benefits (including the tax on l
 
 A payment is recorded only after Safaricom's own system confirms the prompt. Paybill payments are recorded by themselves when the
 customer types the invoice number. The rest wait under M-Pesa payments. The app never sends money out.
+
+## Card payments
+
+Customers can pay an invoice by card from the link you send them, through your business's own Paystack account. Hesabu never holds the money or sees a card number.
+
+1. Open a Paystack account for Kenya and copy the **test** secret key (`sk_test_...`).
+2. Set `PUBLIC_URL` in `api/.env`, open Connections, enter the key under Card payments, and save.
+3. Copy the webhook address shown there into Paystack's settings. Test and live mode each have their own box there.
+4. Open an invoice link and pay with one of Paystack's test cards. Test payments never enter your books.
+5. Replace the key with the live one (`sk_live_...`) when Paystack has approved your business.
+
+A payment is recorded only after Hesabu asks Paystack and Paystack confirms it. The full amount settles the invoice, and the fee is recorded as an expense, both in a
+**Paystack Balance** account. When Paystack pays out to your bank, record a transfer from that account. A payment that cannot be recorded by itself, such as for an invoice
+that was paid another way meanwhile, waits under Payments, Card payments. Only invoices in Kenyan shillings are covered. Refunds and chargebacks are not brought in: make
+the refund on Paystack, then void the payment in Hesabu. Voiding does not void the fee, which is a separate expense. **Tested only against a stand-in for Paystack, not with a real account.**
 
 ## KRA eTIMS
 
@@ -372,7 +387,7 @@ Suggestions on bank lines and expenses are plain memory of what you chose last t
 | `api/src/stock`, `api/src/projects`, `api/src/budgets` | Products and stock, projects, budgets |
 | `api/src/files`, `api/src/ai` | Attachments and receipt reading |
 | `web/public/sw.js` | Makes the app installable and quick to open |
-| `api/src/mpesa`, `api/src/etims` | Safaricom and KRA connections |
+| `api/src/mpesa`, `api/src/cards`, `api/src/etims` | Safaricom, Paystack and KRA connections |
 | `web/src/lib/statement.ts` | Reads bank and M-Pesa CSV files |
 | `api/src/payments`, `api/src/expenses` | Payments and on-the-spot spending |
 | `api/src/reports/reports.ts` | Reports, all calculated from the ledger |

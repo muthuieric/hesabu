@@ -22,6 +22,7 @@ export function Search({ sections, create, onClose }: { sections: Section[]; cre
         ? [
             ['Credit notes', '/credit-notes'],
             ['M-Pesa payments', '/mpesa'],
+            ['Card payments', '/cards'],
           ]
         : []),
       ...(has('Reports')

@@ -158,6 +158,7 @@ export function Privacy() {
       <p>Only the services a business turns on, and only what each one needs:</p>
       <ul>
         <li>Safaricom, to ask for and confirm M-Pesa payments: the phone number and amount.</li>
+        <li>Paystack, if you pay an invoice by card: your email, the amount, and the card details you type on its own page.</li>
         <li>KRA, for eTIMS invoices: the invoice, with the buyer's name and PIN.</li>
         <li>An email provider, for the messages a business sends, and Africa's Talking for text messages.</li>
         <li>Cloudinary, for the logo of a business.</li>

@@ -21,7 +21,7 @@ If you are not sure, registering is the safe choice.
 - [ ] Have a lawyer read both pages. The words are in `web/src/pages/home/Legal.tsx`. Change the date at the top of that file when you change them.
 - [ ] Do a data protection impact assessment. The ODPC has a template. Payroll of many people is a good reason to have one.
 - [ ] Sign a data processing agreement with each business. It says that you act only on their instructions, keep the data safe, tell them about a leak, and delete it when they leave.
-- [ ] List where the data goes: the server, the backups, Safaricom, KRA, your email provider, and Africa's Talking, Cloudinary and Anthropic if used. For any outside Kenya, note why the transfer is allowed.
+- [ ] List where the data goes: the server, the backups, Safaricom, Paystack, KRA, your email provider, and Africa's Talking, Cloudinary and Anthropic if used. For any outside Kenya, note why the transfer is allowed.
 - [ ] Turn on two-step sign-in for yourself, and keep `deploy/.env` somewhere only you can reach.
 - [ ] Practise restoring a backup.
 

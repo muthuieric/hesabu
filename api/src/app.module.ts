@@ -39,6 +39,7 @@ import { ExportController } from './export/export';
 import { FilesController } from './files/files';
 import { JournalController, Ledger } from './ledger/ledger';
 import { Mail, MailController } from './mail/mail';
+import { CardHooks, Cards, CardsController } from './cards/cards';
 import { Mpesa, MpesaController, MpesaHooks } from './mpesa/mpesa';
 import { Orgs, OrgsController } from './orgs/orgs';
 import { RolesController } from './orgs/roles';
@@ -123,8 +124,8 @@ const AREAS: Record<string, { controllers: Type[]; providers: Type[] }> = {
   },
   reports: { controllers: [ReportsController, TaxLinesController, TaxesController, CalendarController], providers: [Taxes, Calendar] },
   connections: {
-    controllers: [SubscriptionPayController, MpesaController, MpesaHooks, EtimsController, EtimsPurchasesController, AiController, AssistantController],
-    providers: [SubscriptionPay, Mpesa, Etims, Ai, Assistant],
+    controllers: [SubscriptionPayController, MpesaController, MpesaHooks, CardsController, CardHooks, EtimsController, EtimsPurchasesController, AiController, AssistantController],
+    providers: [SubscriptionPay, Mpesa, Cards, Etims, Ai, Assistant],
   },
 };
 const all = Object.values(AREAS);

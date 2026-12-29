@@ -1,20 +1,43 @@
 import { FormEvent, useEffect, useState } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Badge, docStatus, Field, Money, Problem, Text } from '../../components/ui';
 import { ApiError, api, date, money, saveBlob, trim, useGet, useSend } from '../../lib/api';
 
 const NAMES: Record<string, string> = { invoice: 'Invoice', quote: 'Quote', credit_note: 'Credit note' };
 const some = (v: string) => /[1-9]/.test(v);
+const OK = /^[\w-]{32}$/;
+/** Paystack sends the customer back without the secret of the link, so that it never learns it. This browser tab remembers it meanwhile. */
+const remember = (token: string) => {
+  try {
+    sessionStorage.setItem('card-link', token);
+  } catch {
+    /* private mode: they open the link again */
+  }
+};
+const remembered = () => {
+  try {
+    return sessionStorage.getItem('card-link') ?? '';
+  } catch {
+    return '';
+  }
+};
 /** What a customer sees when they open a link they were sent. No account, and nothing but this one document. */
 export default function Shared() {
-  const token = useLocation().hash.slice(1),
-    ok = /^[\w-]{32}$/.test(token),
+  const at = useLocation(),
+    go = useNavigate(),
+    // Kept from the first look, because the address is tidied straight after.
+    [paidRef] = useState(() => new URLSearchParams(at.search).get('reference')),
+    token = at.hash.slice(1) || (paidRef ? remembered() : ''),
+    ok = OK.test(token),
     q = useGet(ok ? `/shared/${token}` : null),
     d = q.data,
     waiting = d?.asked?.status === 'pending' && !!d.pay;
   useEffect(() => {
     document.title = d ? `${NAMES[d.kind]} ${d.number} from ${d.business.name}` : 'Hesabu';
   }, [d]);
+  useEffect(() => {
+    if (ok && at.search) go(`/view#${token}`, { replace: true });
+  }, [ok, at.search]);
   useEffect(() => {
     if (!waiting) return;
     const t = setInterval(() => q.refetch(), 5000);
@@ -25,6 +48,15 @@ export default function Shared() {
     if (!r.ok) throw new ApiError(r.status, 'The download failed. Try again.');
     saveBlob(await r.blob(), `${d.number}.pdf`);
   });
+  if (!ok && paidRef)
+    return (
+      <main className="shared">
+        <div className="paper">
+          <h1>Thank you</h1>
+          <p>Your payment is being confirmed. To see it, open the invoice again from the message you were sent.</p>
+        </div>
+      </main>
+    );
   if (!ok || q.error)
     return (
       <main className="shared">
@@ -70,6 +102,7 @@ export default function Shared() {
       </div>
       <Problem error={pdf.error} />
       {d.kind === 'quote' && <Answer token={token} d={d} />}
+      {paidRef && d.kind === 'invoice' && <CardResult token={token} reference={paidRef} />}
       {owed && <PayNow token={token} d={d} />}
       <article className="paper">
         <header>
@@ -253,6 +286,81 @@ function Answer({ token, d }: { token: string; d: any }) {
     </section>
   );
 }
+/** Shown when the customer comes back from Paystack. The server asks Paystack how it went. */
+function CardResult({ token, reference }: { token: string; reference: string }) {
+  const [tries, setTries] = useState(0),
+    check = useSend(() => api('POST', `/shared/${token}/card/check`, { reference })),
+    r = check.data as { status: string; detail: string | null; test: boolean } | undefined,
+    done = !!r && (r.status !== 'pending' || !!r.detail);
+  useEffect(() => {
+    if (done || tries > 8) return;
+    const t = setTimeout(
+      () => {
+        check.mutate(undefined);
+        setTries(tries + 1);
+      },
+      tries ? 4000 : 0,
+    );
+    return () => clearTimeout(t);
+  }, [tries, done]);
+  return (
+    <section className="shared-act" role="status">
+      {r?.status === 'paid' ? (
+        <>
+          <h2>{r.test ? 'The test payment worked' : 'Your card payment arrived'}</h2>
+          <p>{r.test ? 'No money moved, and the invoice stays unpaid.' : 'Thank you. Paystack sends the receipt to your email.'}</p>
+        </>
+      ) : done ? (
+        <>
+          <h2>The card payment did not go through</h2>
+          <p>{r!.detail}</p>
+        </>
+      ) : tries > 8 ? (
+        <>
+          <h2>The card payment is not finished</h2>
+          <p>If you completed it, there is no need to pay again. It will show here once it is confirmed.</p>
+        </>
+      ) : (
+        <h2>Checking your card payment…</h2>
+      )}
+    </section>
+  );
+}
+function PayByCard({ token, d }: { token: string; d: any }) {
+  const [email, setEmail] = useState('');
+  const send = useSend(async () => {
+    const r = await api('POST', `/shared/${token}/card`, { email });
+    if (!r.url) return r; // it was paid already, and the page now shows that
+    remember(token);
+    window.location.assign(r.url);
+    return new Promise(() => undefined); // the button stays busy until Paystack's page opens
+  });
+  return (
+    <form
+      onSubmit={(e: FormEvent) => {
+        e.preventDefault();
+        send.mutate(undefined);
+      }}
+    >
+      {d.pay && <h3>Pay by card</h3>}
+      {d.card.test && <p className="notice warn">Test mode. No money moves, and the invoice stays unpaid.</p>}
+      <Text
+        label="Email for the receipt"
+        type="email"
+        value={email}
+        set={setEmail}
+        required
+        maxLength={200}
+        autoComplete="email"
+        hint="You type your card on Paystack's secure page."
+      />
+      <Problem error={send.error} />
+      <button className={d.pay ? '' : 'primary'} disabled={send.isPending}>
+        {send.isPending ? 'Opening Paystack…' : `Pay ${money(d.card.amount)} by card`}
+      </button>
+    </form>
+  );
+}
 function PayNow({ token, d }: { token: string; d: any }) {
   const [phone, setPhone] = useState(''),
     send = useSend(() => api('POST', `/shared/${token}/pay`, { phone })),
@@ -262,7 +370,11 @@ function PayNow({ token, d }: { token: string; d: any }) {
       <h2>
         {d.currency} {money(d.balance)} to pay
       </h2>
-      {d.pay && state === 'pending' ? (
+      {d.received ? (
+        <p>
+          Your card payment of {money(d.received)} arrived. {d.business.name} is recording it, so there is no need to pay again.
+        </p>
+      ) : d.pay && state === 'pending' ? (
         <p role="status">Look at your phone and enter your M-Pesa PIN. This page changes by itself when the payment arrives.</p>
       ) : (
         <>
@@ -281,13 +393,14 @@ function PayNow({ token, d }: { token: string; d: any }) {
               </button>
             </form>
           )}
+          {d.card && <PayByCard token={token} d={d} />}
           {d.business.payment_details ? (
             <>
-              {d.pay && <h3>Other ways to pay</h3>}
+              {(d.pay || d.card) && <h3>Other ways to pay</h3>}
               <p className="notes">{d.business.payment_details}</p>
             </>
           ) : (
-            !d.pay && <p>Ask {d.business.name} how to pay.</p>
+            !d.pay && !d.card && <p>Ask {d.business.name} how to pay.</p>
           )}
         </>
       )}

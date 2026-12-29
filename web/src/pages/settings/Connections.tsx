@@ -16,6 +16,7 @@ export function Connections() {
       ) : (
         <div className="settings">
           <MpesaForm />
+          <CardForm />
           <EtimsForm />
           <AiForm />
           <section>
@@ -177,6 +178,94 @@ function MpesaForm() {
                   {s.registered_at ? 'Register again' : 'Register with Safaricom'}
                 </button>
                 <Problem error={reg.error} />
+              </>
+            )}
+          </>
+        )}
+      </Load>
+    </section>
+  );
+}
+
+function CardForm() {
+  const q = useGet('/cards/settings'),
+    { all, bank, spend } = useAccounts(),
+    s = q.data?.settings,
+    usual = all.find((a) => a.code === '6080')?.id ?? '';
+  const [f, setF] = useState({ secretKey: '', accountId: '', feeAccountId: '', isOn: true }),
+    set = (k: 'secretKey' | 'accountId' | 'feeAccountId') => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  useEffect(() => {
+    if (s) setF((x) => ({ ...x, accountId: s.accountId, feeAccountId: s.feeAccountId, isOn: s.isOn }));
+    else if (usual) setF((x) => ({ ...x, feeAccountId: x.feeAccountId || usual }));
+  }, [s, usual]);
+  const save = useSend(
+    () => api('PUT', '/cards/settings', { ...f, accountId: f.accountId || null }),
+    () => setF((x) => ({ ...x, secretKey: '' })),
+  );
+  return (
+    <section>
+      <h2>Card payments {s && <Badge s={!s.isOn ? ['Off', 'plain'] : s.isLive ? ['Live', 'good'] : ['Test', 'warn']} />}</h2>
+      <p className="muted">
+        Customers pay by card from the invoice link you send them, through your own Paystack account. The invoice is marked paid and
+        Paystack's fee is recorded by themselves. Card numbers never reach Hesabu.
+      </p>
+      <Load q={q}>
+        {(d) => (
+          <>
+            {!d.publicUrl && (
+              <p className="notice warn">Set PUBLIC_URL in api/.env to the https address of this app, so customers can come back to it.</p>
+            )}
+            <form
+              autoComplete="off"
+              onSubmit={(e) => {
+                e.preventDefault();
+                save.mutate(undefined);
+              }}
+            >
+              <Text
+                label="Paystack secret key"
+                type="password"
+                autoComplete="new-password"
+                value={f.secretKey}
+                set={set('secretKey')}
+                required={!s}
+                hint={s ? 'Saved. Leave empty to keep it.' : 'On Paystack, under Settings, API Keys. Start with the test key, sk_test_.'}
+              />
+              <div className="grid2">
+                <Select
+                  label="Paystack holds the money in"
+                  value={f.accountId}
+                  set={set('accountId')}
+                  options={bank}
+                  required={false}
+                  placeholder="A new account, Paystack Balance"
+                />
+                <Select label="Record fees under" value={f.feeAccountId} set={set('feeAccountId')} options={spend} placeholder="Choose…" />
+              </div>
+              <p className="muted">
+                Paystack pays out a few days later, less its fee. When that reaches your bank, record it as a transfer from this account.
+              </p>
+              <label className="check">
+                <input type="checkbox" checked={f.isOn} onChange={(e) => setF({ ...f, isOn: e.target.checked })} /> Offer card payment on
+                invoice links
+              </label>
+              <Problem error={save.error} />
+              <div className="form-actions">
+                {save.isSuccess && <span role="status">Saved</span>}
+                <button className="primary" disabled={save.isPending}>
+                  Save card payments
+                </button>
+              </div>
+            </form>
+            {s && !s.isLive && <p>In test mode nothing enters your books. Enter your live key when you are ready to take real cards.</p>}
+            {d.hook && (
+              <>
+                <p>
+                  Give Paystack this webhook address, so payments show at once. Without it they can take a few minutes. Keep it private.
+                </p>
+                <p>
+                  <code>{d.hook}</code>
+                </p>
               </>
             )}
           </>

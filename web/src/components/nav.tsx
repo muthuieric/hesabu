@@ -41,7 +41,7 @@ const SECTIONS: Section[] = [
       { name: 'Invoices', to: '/invoices', area: ['sales'], also: ['/credit-notes'] },
       { name: 'Quotes', to: '/quotes', area: ['sales'], feature: 'quotes' },
       { name: 'Recurring', to: '/recurring', area: ['sales'], feature: 'recurring', back: 'recurring invoices' },
-      { name: 'Payments', to: '/payments/received', area: ['sales'], also: ['/mpesa', '/payments/refund'], back: 'payments received' },
+      { name: 'Payments', to: '/payments/received', area: ['sales'], also: ['/mpesa', '/cards', '/payments/refund'], back: 'payments received' },
       { name: 'Customers', to: '/customers', area: ['sales'] },
     ],
   },

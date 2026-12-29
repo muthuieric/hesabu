@@ -33,6 +33,7 @@ export function Payments({ kind }: { kind: Kind }) {
       actions={
         <>
           {kind === 'received' && <LinkButton to="/mpesa">M-Pesa payments</LinkButton>}
+          {kind === 'received' && <LinkButton to="/cards">Card payments</LinkButton>}
           {edit && (
             <LinkButton to={`/payments/${kind}/new`} primary>
               Record payment

@@ -21,6 +21,7 @@ const Contacts = page(documents, 'Contacts'),
   Contact = page(documents, 'Contact'),
   Recurring = page(documents, 'Recurring'),
   RecurringEdit = page(documents, 'RecurringEdit'),
+  CardPayments = page(documents, 'CardPayments'),
   MpesaReceipts = page(documents, 'MpesaReceipts');
 const Expenses = page(costs, 'Expenses'),
   Products = page(costs, 'Products'),
@@ -102,6 +103,7 @@ export function AppRoutes({ me }: { me: Me }) {
         <Route path="/payroll/:id" element={<PayrollRun />} />
         <Route path="/taxes" element={<Taxes />} />
         <Route path="/mpesa" element={<MpesaReceipts />} />
+        <Route path="/cards" element={<CardPayments />} />
         <Route path="/connections" element={<Connections />} />
         <Route path="/banking" element={<Banking />} />
         <Route path="/banking/:id" element={<BankAccount />} />

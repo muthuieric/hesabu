@@ -17,10 +17,11 @@ import {
 import type { Request, Response } from 'express';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { Cards } from '../cards/cards';
 import { Needs } from '../common/access';
 import { logoUrl } from '../common/cloudinary';
 import { sendFile } from '../common/files';
-import { Org, Public, Zod, zName, zOptional, zText } from '../common/http';
+import { Org, Public, Zod, zId, zName, zOptional, zText } from '../common/http';
 import { todayHere } from '../common/jobs';
 import { Limits, network } from '../common/limits';
 import { dec, Decimal } from '../common/money';
@@ -33,6 +34,8 @@ import { Documents } from './documents';
 
 const Answer = z.object({ answer: z.enum(['accepted', 'declined']), name: zName(100), note: zOptional(500) });
 const Pay = z.object({ phone: zText(20) });
+const CardPay = z.object({ email: z.string().trim().max(200).pipe(z.email('Enter an email address, for the receipt')) });
+const CardCheck = z.object({ reference: zId });
 const MOST = 250_000; // the most M-Pesa takes in one payment
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const SHARED = ['invoice', 'quote', 'credit_note'];
@@ -43,6 +46,7 @@ export class Links {
   constructor(
     private readonly db: Db,
     private readonly docs: Documents,
+    private readonly cards: Cards,
   ) {}
 
   /** Gives back the same link each time, so one already sent keeps working. */
@@ -97,14 +101,18 @@ export class Links {
   async load(token: string) {
     const { ctx, id } = await this.find(token);
     return this.db.run({ ...ctx, readOnly: true }, async (tx) => {
-      const d = await this.docs.read(tx, id);
+      const d = await this.docs.read(tx, id),
+        { card, received } = await this.cards.payable(tx, d);
       return {
         ctx,
         id,
         d,
         org: (await tx.query('SELECT * FROM organizations WHERE id = $1', [ctx.orgId])).rows[0],
         link: (await tx.query('SELECT seen_at, answer, answered_by, answered_at FROM document_links WHERE document_id = $1', [id])).rows[0],
-        pay: await this.payable(tx, d),
+        // Money that arrived but is not recorded yet must not be asked for a second time.
+        pay: received ? null : await this.payable(tx, d),
+        card,
+        received,
         asked: (
           await tx.query(
             `SELECT status, detail FROM mpesa_requests WHERE document_id = $1 AND created_at > now() - interval '10 minutes' ORDER BY created_at DESC LIMIT 1`,
@@ -139,6 +147,7 @@ export class SharedController {
     private readonly db: Db,
     private readonly links: Links,
     private readonly mpesa: Mpesa,
+    private readonly cards: Cards,
     private readonly limits: Limits,
   ) {}
   private slow(req: Request) {
@@ -149,7 +158,7 @@ export class SharedController {
   @Get()
   async view(@Req() req: Request, @Param('token') token: string) {
     this.slow(req);
-    const { ctx, id, d, org, link, pay, asked } = await this.links.load(token);
+    const { ctx, id, d, org, link, pay, card, received, asked } = await this.links.load(token);
     const business = {
       name: org.name,
       logo: logoUrl(org),
@@ -186,6 +195,8 @@ export class SharedController {
       answer: link.answer && { answer: link.answer, by: link.answered_by, at: link.answered_at },
       kra: d.etims?.status === 'accepted' ? d.etims.qr_url : null,
       pay,
+      card,
+      received,
       asked: asked ?? null,
       lines: d.lines.map((l: any) => ({
         description: l.description,
@@ -239,5 +250,24 @@ export class SharedController {
     this.limits.use(`shared-pay:${id}`, 6, 3600, 'This was asked for several times already.');
     await this.mpesa.ask(ctx, { documentId: id, phone: b.phone, amount: pay });
     return { ok: true };
+  }
+  /** Gives the address of Paystack's page for what is left. Card details are typed there and never reach Hesabu. */
+  @Public()
+  @HttpCode(200)
+  @Post('card')
+  async card(@Req() req: Request, @Param('token') token: string, @Body(new Zod(CardPay)) b: z.infer<typeof CardPay>) {
+    const { ctx, id } = await this.links.find(token);
+    this.limits.use(`shared-card:${network(req.ip)}`, 20, 3600, 'You have tried several times already.');
+    this.limits.use(`shared-card:${id}`, 20, 3600, 'This was tried several times already.');
+    return this.cards.start(ctx, id, b.email);
+  }
+  /** Asked when the customer comes back from Paystack. */
+  @Public()
+  @HttpCode(200)
+  @Post('card/check')
+  async cardCheck(@Req() req: Request, @Param('token') token: string, @Body(new Zod(CardCheck)) b: z.infer<typeof CardCheck>) {
+    const { ctx, id } = await this.links.find(token);
+    this.limits.use(`shared-check:${network(req.ip)}`, 60, 600);
+    return this.cards.check(ctx, b.reference, id);
   }
 }

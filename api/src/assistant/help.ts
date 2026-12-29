@@ -150,6 +150,15 @@ export const HELP: Help[] = [
     link: 'Connections',
   },
   {
+    id: 'cards',
+    title: 'Can customers pay by card?',
+    words: 'card cards visa mastercard paystack online credit debit customers pay',
+    answer:
+      'Yes. The owner connects a Paystack account under Settings, Connections. Customers then see a card button on the invoice link you send them. The payment and the Paystack fee are recorded once Paystack confirms it.',
+    to: '/connections',
+    link: 'Connections',
+  },
+  {
     id: 'etims',
     title: 'Does it work with KRA eTIMS?',
     words: 'etims kra tims electronic tax invoice connect oscu approve comply',
