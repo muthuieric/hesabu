@@ -69,7 +69,6 @@ export function EditContact({ kind, c, onClose, saved }: { kind: Kind; c?: any; 
 }
 export function Contacts({ kind }: { kind: Kind }) {
   const list = useList('name', 'asc', ['owing']),
-    [editing, setEditing] = useState<any>(null),
     edit = useCanEdit(kind === 'customer' ? 'sales' : 'purchases');
   const customer = kind === 'customer',
     q = useGet<any[]>(`/contacts?kind=${kind}`);
@@ -78,7 +77,7 @@ export function Contacts({ kind }: { kind: Kind }) {
       title={customer ? 'Customers' : 'Suppliers'}
       actions={
         edit && (
-          <button className="primary" onClick={() => list.set({ new: '1' })}>
+          <button className="primary in-bar" onClick={() => list.set({ new: '1' })}>
             {say(`New ${kind}`)}
           </button>
         )
@@ -137,9 +136,6 @@ export function Contacts({ kind }: { kind: Kind }) {
                             <Th list={list} k="balance" right>
                               {customer ? 'Owes you' : 'You owe'}
                             </Th>
-                            <th>
-                              <span className="sr">Actions</span>
-                            </th>
                           </tr>
                         </thead>
                         <tbody>
@@ -157,18 +153,6 @@ export function Contacts({ kind }: { kind: Kind }) {
                               <td className="r c-amt">
                                 <Money v={c.balance} />
                               </td>
-                              <td className="r nowrap c-act">
-                                {edit && (
-                                  <>
-                                    <button className="quiet" onClick={() => setEditing(c)}>
-                                      Edit
-                                    </button>{' '}
-                                    <Link className="button quiet" to={`/${customer ? 'invoices' : 'bills'}/new?contact=${c.id}`}>
-                                      {customer ? 'New invoice' : 'New bill'}
-                                    </Link>
-                                  </>
-                                )}
-                              </td>
                             </tr>
                           ))}
                         </tbody>
@@ -183,7 +167,6 @@ export function Contacts({ kind }: { kind: Kind }) {
         }
       </Load>
       {list.get('new') && edit && <EditContact kind={kind} onClose={() => list.set({ new: '' })} />}
-      {editing && <EditContact kind={kind} c={editing} onClose={() => setEditing(null)} />}
     </Page>
   );
 }

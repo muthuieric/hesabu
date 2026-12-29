@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
 import {
   Badge,
   Empty,
   LinkButton,
   Load,
+  Menu,
   METHODS,
   Money,
   Page,
   Pager,
   Problem,
+  RowMenu,
   Select,
   Text,
   useAccounts,
@@ -32,8 +34,12 @@ export function Payments({ kind }: { kind: Kind }) {
       title={`Payments ${kind}`}
       actions={
         <>
-          {kind === 'received' && <LinkButton to="/mpesa">M-Pesa payments</LinkButton>}
-          {kind === 'received' && <LinkButton to="/cards">Card payments</LinkButton>}
+          {kind === 'received' && (
+            <Menu label="More" className="right plain">
+              <Link to="/mpesa">M-Pesa payments</Link>
+              <Link to="/cards">Card payments</Link>
+            </Menu>
+          )}
           {edit && (
             <LinkButton to={`/payments/${kind}/new`} primary>
               Record payment
@@ -108,9 +114,11 @@ export function Payments({ kind }: { kind: Kind }) {
                           ) : (
                             edit &&
                             (!p.number.startsWith('REF') || refunds) && (
-                              <button className="quiet" onClick={() => setVoiding(p)}>
-                                Void
-                              </button>
+                              <RowMenu name={p.number}>
+                                <button className="late" onClick={() => setVoiding(p)}>
+                                  Void
+                                </button>
+                              </RowMenu>
                             )
                           )}
                         </td>

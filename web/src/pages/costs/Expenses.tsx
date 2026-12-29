@@ -12,6 +12,7 @@ import {
   Pager,
   Problem,
   ProjectSelect,
+  RowMenu,
   Select,
   Text,
   useAccounts,
@@ -196,7 +197,7 @@ export function Expenses() {
       title="Expenses"
       actions={
         edit && (
-          <button className="primary" onClick={() => list.set({ new: '1' })}>
+          <button className="primary in-bar" onClick={() => list.set({ new: '1' })}>
             Record expense
           </button>
         )
@@ -275,9 +276,11 @@ export function Expenses() {
                             <Badge s={['Void', 'plain']} />
                           ) : (
                             edit && (
-                              <button className="quiet" onClick={() => setVoiding(e)}>
-                                Void
-                              </button>
+                              <RowMenu name={e.number}>
+                                <button className="late" onClick={() => setVoiding(e)}>
+                                  Void
+                                </button>
+                              </RowMenu>
                             )
                           )}
                         </td>

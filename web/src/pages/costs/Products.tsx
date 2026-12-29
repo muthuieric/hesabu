@@ -11,10 +11,10 @@ import {
   Paged,
   Pager,
   Problem,
+  RowMenu,
   Select,
   Text,
   BranchSelect,
-  LinkButton,
   useAccounts,
   useCanEdit,
   useOrg,
@@ -40,9 +40,8 @@ export function Products() {
       title="Products and stock"
       actions={
         <>
-          {(q.data ?? []).some((i) => i.kind === 'stock') && <LinkButton to="/products/places">Branches and expiry</LinkButton>}
           {edit && (
-            <button className="primary" onClick={() => setOpen({ what: 'edit' })}>
+            <button className="primary in-bar" onClick={() => setOpen({ what: 'edit' })}>
               New product
             </button>
           )}
@@ -132,22 +131,13 @@ export function Products() {
                                   {low && <small className="late">{Number(i.quantity) ? 'Running low' : 'Out of stock'}</small>}
                                 </td>
                                 <td className="r c-no">{stock && <Money v={i.value} />}</td>
-                                <td className="r nowrap c-act">
-                                  {stock && (
-                                    <button className="quiet" onClick={() => setOpen({ what: 'history', i })}>
-                                      History
-                                    </button>
-                                  )}
-                                  {edit && stock && (
-                                    <button className="quiet" onClick={() => setOpen({ what: 'adjust', i })}>
-                                      Adjust
-                                    </button>
-                                  )}
-                                  {edit && (
-                                    <button className="quiet" onClick={() => setOpen({ what: 'edit', i })}>
-                                      Edit
-                                    </button>
-                                  )}
+                                <td className="r nowrap c-st2">
+                                  <RowMenu name={i.name}>
+                                    {' '}
+                                    {stock && <button onClick={() => setOpen({ what: 'history', i })}>History</button>}
+                                    {edit && stock && <button onClick={() => setOpen({ what: 'adjust', i })}>Adjust</button>}
+                                    {edit && <button onClick={() => setOpen({ what: 'edit', i })}>Edit</button>}
+                                  </RowMenu>
                                 </td>
                               </tr>
                             );

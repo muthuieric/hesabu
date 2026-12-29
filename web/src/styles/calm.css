@@ -1,0 +1,630 @@
+/* Less on the screen. The page is plain paper: space and thin lines keep things apart, not boxes.
+   What is used on every visit is in view. What is not waits behind one press. */
+.shell {
+  --page: #fff;
+  --line: #e6e8f0;
+  background: #fff;
+}
+.shell > main {
+  padding-top: 34px;
+  max-width: 1160px;
+}
+
+/* ---- the menu */
+aside .brand {
+  padding: 18px 12px 12px 20px;
+}
+.brand > span {
+  display: flex;
+}
+aside .find-small {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #cdd2f1;
+}
+aside .find-small:hover {
+  background: #2a3168;
+  color: #fff;
+}
+aside select {
+  border-color: transparent;
+  background-color: transparent;
+  font-weight: 600;
+  padding-left: 10px;
+  cursor: pointer;
+}
+aside select:hover {
+  background-color: #2a3168;
+  border-color: transparent !important;
+}
+aside nav hr {
+  width: calc(100% - 20px);
+  margin: 8px 10px;
+  border: 0;
+  border-top: 1px solid #333b78;
+}
+aside .foot {
+  margin-top: auto;
+}
+.me > button {
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: #cdd2f1;
+  font-weight: 500;
+}
+.me > button:hover {
+  background: #2a3168;
+}
+.me .menu-list {
+  top: auto;
+  bottom: calc(100% + 4px);
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---- the tabs are the title, with the main button at the end of the same line */
+.page-head {
+  margin-bottom: 28px;
+}
+.page-head.tabbed {
+  flex-wrap: nowrap;
+  align-items: end;
+  gap: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.tabbed .section-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  gap: 26px;
+  border: 0;
+}
+.tabbed .section-tabs a {
+  padding: 6px 0 13px;
+  font-size: 1.0625rem;
+}
+.tabbed .actions {
+  flex: none;
+  flex-wrap: nowrap;
+  align-items: center;
+  padding-bottom: 10px;
+}
+.actions > a.quiet,
+.plain > button {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+.actions > a.quiet:hover,
+.plain > button:hover {
+  color: var(--ink);
+}
+
+/* ---- finding things in a list */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 14px;
+}
+.toolbar > * {
+  margin: 0;
+}
+.toolbar .filters {
+  flex: 1 1 330px;
+  flex-wrap: nowrap;
+  justify-content: flex-end;
+}
+.segments {
+  gap: 2px;
+}
+.segments button {
+  border-color: transparent;
+  padding: 6px 13px;
+}
+.segments button[aria-pressed='true'] {
+  background: #e9ecfa;
+  border-color: transparent;
+  color: var(--action-dark);
+}
+.filters.bare {
+  gap: 8px;
+}
+.bare .find-box label,
+.bare .field:has(select) > label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.bare :is(input, select) {
+  border-color: transparent;
+  background-color: #f4f5fa;
+}
+.bare .field:has(select) {
+  width: auto;
+  max-width: 220px;
+}
+.bare .field:has(input[type='date']) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+}
+.bare .field:has(input[type='date']) label {
+  margin: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+/* ---- tables */
+.scroll {
+  border: 0;
+  border-radius: 0;
+}
+.scroll > table:not(.lines) :is(th, td):first-child {
+  padding-left: 2px;
+}
+.scroll > table:not(.lines) :is(th, td):last-child {
+  padding-right: 2px;
+}
+.scroll > table:not(.lines, .small, .report) > tbody > tr > td {
+  padding-block: 13px;
+}
+th {
+  font-weight: 500;
+  font-size: 0.8125rem;
+}
+/* The arrow shows on the column in use, and on the one you point at. */
+.sort svg {
+  visibility: hidden;
+}
+.sort:is(.on, :hover, :focus-visible) svg {
+  visibility: visible;
+}
+.scroll .badge {
+  padding: 0;
+  background: none;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+.scroll .badge::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: currentColor;
+  vertical-align: 2px;
+}
+.scroll .badge + small {
+  padding-left: 14px;
+}
+.row-menu {
+  display: inline-block;
+}
+.row-menu > button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 32px;
+  margin: -6px 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+}
+.row-menu > button:is(:hover, [aria-expanded='true']) {
+  background: #e9ecfa;
+  color: var(--ink);
+}
+.row-menu .icon {
+  stroke-width: 2.6;
+}
+/* Fixed, because a table that scrolls sideways would cut it off. */
+.row-menu .menu-list {
+  position: fixed;
+  top: auto;
+  left: auto;
+  min-width: 150px;
+  margin-top: 8px;
+  transform: translateX(calc(36px - 100%));
+  text-align: left;
+}
+.empty {
+  padding: 48px 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  max-width: 60ch;
+}
+.loading {
+  border: 0;
+  padding: 12px 0;
+}
+
+/* ---- home: how much, what to do, how it is going */
+.figures {
+  gap: 0;
+  margin-bottom: 44px;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+.figures a,
+.figures a:first-child {
+  padding: 2px 24px;
+  background: none;
+  color: var(--ink);
+  border-left: 1px solid var(--line);
+  align-content: start;
+}
+.figures a:first-child {
+  padding-left: 0;
+  border: 0;
+}
+.figures a:hover,
+.figures a:first-child:hover {
+  background: none;
+}
+.figures a:hover b {
+  color: var(--action);
+}
+.figures a :is(span, small),
+.figures a:first-child :is(span, small) {
+  color: var(--muted);
+}
+.figures b {
+  font-size: 1.75rem;
+}
+.home-row {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 64px;
+}
+.home-row > *,
+.home-row :is(.todo, .chart) {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.home-row h2 {
+  font-size: 1.125rem;
+}
+.home-row .todo span.late {
+  color: var(--bad);
+}
+.count {
+  display: none;
+}
+
+/* ---- one document */
+.doc {
+  gap: 48px;
+  grid-template-columns: minmax(0, 1fr) 270px;
+}
+.shell .paper {
+  border-radius: 4px;
+  box-shadow: 0 1px 2px rgb(28 34 80 / 0.06);
+}
+.owed {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none !important;
+}
+@media screen {
+  .has-owed .paper header .badge {
+    display: none;
+  }
+}
+/* A report is the page itself, so it needs no sheet of paper around it. */
+.shell .paper:has(> .report-head) {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  max-width: 860px;
+}
+.shell .paper.wide-paper:has(> .report-head) {
+  max-width: 1100px;
+}
+.report-head h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.report-head p {
+  color: var(--muted);
+}
+
+/* ---- writing a document */
+.editor {
+  gap: 28px;
+}
+.editor-top {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.bill-lines th {
+  border-bottom-color: #cfd3e3;
+}
+.scroll > .bill-lines :is(th, td):first-child {
+  padding-left: 0;
+}
+.scroll > .bill-lines :is(th, td):last-child {
+  padding-right: 0;
+}
+.line-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.editor-foot details,
+.editor-foot details .field {
+  width: min(420px, 100%);
+}
+.editor-foot details[open] summary {
+  margin-bottom: 10px;
+}
+.editor-foot summary {
+  width: fit-content;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+summary {
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 9px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-3px) rotate(45deg);
+}
+details[open] > summary::after {
+  transform: rotate(-135deg);
+}
+.save-bar {
+  background: linear-gradient(rgb(255 255 255 / 0), #fff 10px);
+}
+
+/* ---- lists of links, and connections that open one at a time */
+.report-list ul {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+}
+.report-list {
+  column-gap: 72px;
+}
+.report-list section > h2 {
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+.folds {
+  max-width: 760px;
+}
+.fold {
+  border-bottom: 1px solid var(--line);
+}
+.fold > summary {
+  position: relative;
+  padding: 18px 32px 18px 0;
+  color: var(--ink);
+}
+.fold > summary::after {
+  position: absolute;
+  right: 8px;
+  top: 28px;
+  color: var(--muted);
+}
+.fold > summary h2 {
+  margin: 0;
+}
+.fold[open] {
+  padding-bottom: 32px;
+}
+.fold > :not(summary) + :not(summary) {
+  margin-top: 16px;
+}
+
+@media (max-width: 1060px) {
+  .home-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px;
+  }
+}
+@media (max-width: 1140px) {
+  .doc {
+    gap: 28px;
+  }
+}
+@media (max-width: 820px) {
+  .shell > main {
+    padding-top: 18px;
+  }
+  .page-head {
+    margin-bottom: 18px;
+  }
+  .page-head.tabbed {
+    flex-wrap: wrap;
+    gap: 0;
+    margin: -6px -16px 16px;
+    padding: 0 16px;
+  }
+  .tabbed .section-tabs {
+    flex: 1 1 100%;
+    margin: 0 -16px;
+    padding: 0 16px;
+    gap: 22px;
+  }
+  .tabbed .section-tabs a {
+    font-size: 1rem;
+    padding-bottom: 11px;
+  }
+  .page-head.tabbed .actions {
+    width: 100%;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    margin-top: -1px;
+  }
+  /* The yellow button below already makes these. */
+  .page-head.tabbed .in-bar {
+    display: none;
+  }
+  .page-head.tabbed .actions:not(:has(> :not(.in-bar))) {
+    display: none;
+  }
+  .page-head.tabbed .actions:has(.menu) > .primary {
+    flex: 0 1 auto;
+    padding: 8px 14px;
+  }
+  .toolbar {
+    display: block;
+  }
+  .toolbar .segments {
+    margin-bottom: 12px;
+  }
+  .toolbar .filters {
+    margin: 0;
+  }
+  .bare .field:has(select) {
+    max-width: none;
+  }
+  .bare .filters-toggle {
+    border-color: transparent;
+    background: #f4f5fa;
+  }
+  /* Choices about order come with the filters. */
+  .shell > main .cards:not(.always) thead {
+    display: none;
+  }
+  .shell > main:has(.filters-more.open) .cards:not(.always) thead {
+    display: block;
+  }
+  .cards thead tr,
+  .cards tbody tr {
+    padding-inline: 0;
+  }
+  .scroll > table.cards:not(.lines) > tbody > tr > td {
+    padding: 0;
+  }
+  .cards tbody tr {
+    padding-block: 14px;
+  }
+  .scroll .cards .badge {
+    font-size: 0.8125rem;
+  }
+  .cards .badge + small {
+    display: none;
+  }
+  .cards .c-st2 {
+    grid-area: 3 / 3;
+    justify-self: end;
+  }
+  .figures {
+    margin-bottom: 32px;
+    gap: 22px 0;
+  }
+  .figures a {
+    padding: 0 0 0 16px;
+  }
+  .figures a:nth-child(odd) {
+    padding-left: 0;
+    border: 0;
+  }
+  .editor-top {
+    padding: 0;
+  }
+  .shell > main .scroll > :is(table.bill-lines, table.pay-lines) tr {
+    padding-inline: 0;
+  }
+  .page-head .actions:has(.menu) > .primary {
+    flex: 1 1 auto;
+  }
+  .page-head:not(.tabbed) .actions:has(.menu) {
+    flex-wrap: nowrap;
+  }
+}
+@media (max-width: 560px) {
+  .figures b {
+    font-size: 1.25rem;
+  }
+}
+@media print {
+  .report-head h2 {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+}
+.segments a {
+  flex: none;
+  margin-left: 4px;
+  padding: 7px 13px;
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.segments a:hover {
+  color: var(--ink);
+}
+.me > button::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin-left: auto;
+  border: solid currentColor;
+  border-width: 2px 0 0 2px;
+  transform: translateY(2px) rotate(45deg);
+}
+@media (max-width: 820px) {
+  .actions:has(.menu) :is(button, .button) {
+    min-height: 44px;
+  }
+}
+@media (min-width: 821px) {
+  .toolbar .find-box {
+    flex: 1 1 150px;
+  }
+}
+/* Dates chosen by hand need the room of a second line. */
+.toolbar .filters:has(input[type='date']) {
+  flex-wrap: wrap;
+}
+@media (max-width: 820px) {
+  .toolbar .filters {
+    flex-wrap: wrap;
+  }
+}
+.scroll > table.cards.always > tbody > tr > td {
+  padding: 0;
+}
+.scroll > table.cards.always > tbody > tr {
+  padding-inline: 0;
+}

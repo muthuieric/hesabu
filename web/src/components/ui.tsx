@@ -18,15 +18,19 @@ export const useCanSee = (...areas: string[]) => {
   return areas.some((a) => can[a] !== 'none');
 };
 
+/** The tabs of the section someone is in. They name the page, so it needs no second title. */
+export const TabsContext = createContext<ReactNode>(null);
 export function Page({ title, heading, actions, children }: { title: string; heading?: string; actions?: ReactNode; children: ReactNode }) {
   useEffect(() => {
     document.title = `${say(title)} | Hesabu`;
   }, [title]);
+  const tabs = useContext(TabsContext);
   return (
     <>
-      <header className="page-head">
-        <h1>{heading ?? say(title)}</h1>
-        <div className="actions">{actions}</div>
+      <header className={`page-head${tabs ? ' tabbed' : ''}`}>
+        <h1 className={tabs ? 'sr' : undefined}>{heading ?? say(title)}</h1>
+        {tabs}
+        {actions && <div className="actions">{actions}</div>}
       </header>
       {children}
     </>
@@ -86,6 +90,25 @@ export function Menu({ label, className = '', children }: { label: ReactNode; cl
     </div>
   );
 }
+
+/** What can be done to one row, behind three dots. */
+export const RowMenu = ({ name, children }: { name: string; children: ReactNode }) => (
+  <Menu
+    className="row-menu"
+    label={
+      <>
+        <svg className="icon" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M4.500 10h.01M10 10h.01M15.500 10h.01" />
+        </svg>
+        <span className="sr">
+          {say('Actions')}: {name}
+        </span>
+      </>
+    }
+  >
+    {children}
+  </Menu>
+);
 
 /** Shows loading and errors in one place, so screens only describe the finished state. */
 export function Load<T>({
@@ -352,7 +375,7 @@ export function Pager({
   set: (n: number, size?: number) => void;
 }) {
   const id = useId();
-  if (!total) return null;
+  if (total <= SIZES[0]) return null; // everything is in view already
   return (
     <nav className="pager" aria-label="Pages">
       <span className="num">

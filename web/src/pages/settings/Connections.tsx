@@ -14,18 +14,21 @@ export function Connections() {
       {!owner ? (
         <Empty>Only the owner can change connections.</Empty>
       ) : (
-        <div className="settings">
+        <div className="folds">
           <MpesaForm />
           <CardForm />
           <EtimsForm />
           <AiForm />
-          <section>
-            <h2>Other software</h2>
+          <details className="fold">
+            <summary>
+              <h2>Other software</h2>
+              <small>Let your website or another system in, with a key.</small>
+            </summary>
             <p className="muted">
               Let your website or another system add invoices or read stock, with a key that has only the rights you give it.
             </p>
             <LinkButton to="/settings/keys">Access keys</LinkButton>
-          </section>
+          </details>
         </div>
       )}
     </Page>
@@ -36,8 +39,11 @@ function AiForm() {
   const q = useGet<{ available: boolean; enabled: boolean }>('/ai'),
     set = useSend((enabled: boolean) => api('PUT', '/ai', { enabled }));
   return (
-    <section>
-      <h2>Receipt reading and freer answers {q.data && <Badge s={q.data.enabled ? ['On', 'good'] : ['Off', 'plain']} />}</h2>
+    <details className="fold">
+      <summary>
+        <h2>Receipt reading and freer answers {q.data && <Badge s={q.data.enabled ? ['On', 'good'] : ['Off', 'plain']} />}</h2>
+        <small>Fill in expenses from a photo.</small>
+      </summary>
       <p className="muted">
         Reads a receipt photo and fills in the expense for you to check. Each photo, and the names of your expense accounts, are sent to
         Anthropic, the company behind Claude, through your own API key. It also lets Ask Hesabu understand freer questions: your question
@@ -55,7 +61,7 @@ function AiForm() {
         }
       </Load>
       <Problem error={set.error} />
-    </section>
+    </details>
   );
 }
 
@@ -92,8 +98,11 @@ function MpesaForm() {
     reg = useSend(() => api('POST', '/mpesa/register'));
   const saved = s ? 'Saved. Leave empty to keep it.' : undefined;
   return (
-    <section>
-      <h2>M-Pesa {s && <Badge s={s.environment === 'production' ? ['Live', 'good'] : ['Test', 'warn']} />}</h2>
+    <details className="fold">
+      <summary>
+        <h2>M-Pesa {s && <Badge s={s.environment === 'production' ? ['Live', 'good'] : ['Test', 'warn']} />}</h2>
+        <small>Phone prompts, paybill and till payments.</small>
+      </summary>
       <p className="muted">
         Ask customers to pay by phone prompt, and record paybill or till payments by themselves. You get these details from Safaricom's
         Daraja portal.
@@ -183,7 +192,7 @@ function MpesaForm() {
           </>
         )}
       </Load>
-    </section>
+    </details>
   );
 }
 
@@ -203,8 +212,11 @@ function CardForm() {
     () => setF((x) => ({ ...x, secretKey: '' })),
   );
   return (
-    <section>
-      <h2>Card payments {s && <Badge s={!s.isOn ? ['Off', 'plain'] : s.isLive ? ['Live', 'good'] : ['Test', 'warn']} />}</h2>
+    <details className="fold">
+      <summary>
+        <h2>Card payments {s && <Badge s={!s.isOn ? ['Off', 'plain'] : s.isLive ? ['Live', 'good'] : ['Test', 'warn']} />}</h2>
+        <small>Customers pay invoices by card, through Paystack.</small>
+      </summary>
       <p className="muted">
         Customers pay by card from the invoice link you send them, through your own Paystack account. The invoice is marked paid and
         Paystack's fee is recorded by themselves. Card numbers never reach Hesabu.
@@ -271,7 +283,7 @@ function CardForm() {
           </>
         )}
       </Load>
-    </section>
+    </details>
   );
 }
 
@@ -316,11 +328,14 @@ function EtimsForm() {
     fix = useSend((v: { id: string; what: string }) => api('POST', `/etims/stock/${v.id}/${v.what}`));
   const classes = useGet<{ code: string; name: string }[]>(s && asked ? `/etims/classes?q=${encodeURIComponent(asked)}` : null);
   return (
-    <section>
-      <h2>
-        KRA eTIMS{' '}
-        {s && <Badge s={!s.is_active ? ['Off', 'plain'] : s.environment === 'production' ? ['Live', 'good'] : ['Test', 'warn']} />}
-      </h2>
+    <details className="fold">
+      <summary>
+        <h2>
+          KRA eTIMS{' '}
+          {s && <Badge s={!s.is_active ? ['Off', 'plain'] : s.environment === 'production' ? ['Live', 'good'] : ['Test', 'warn']} />}
+        </h2>
+        <small>Send invoices to KRA and print their QR code.</small>
+      </summary>
       <p className="muted">
         Sends invoices and credit notes to KRA and prints their signature and QR code. If you sell goods, it can report your stock and
         confirm what you buy too. KRA must approve this software before you can use it live.
@@ -504,6 +519,6 @@ function EtimsForm() {
           </>
         )}
       </Load>
-    </section>
+    </details>
   );
 }

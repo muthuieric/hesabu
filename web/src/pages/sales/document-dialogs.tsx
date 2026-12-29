@@ -43,7 +43,7 @@ export function Files({ of, files, edit }: { of: FileOf; files: any[]; edit: boo
   if (!files.length && !edit) return null;
   return (
     <section>
-      <h2>Files</h2>
+      {files.length > 0 && <h2>Files</h2>}
       {files.length > 0 && (
         <ul className="log">
           {files.map((f) => (

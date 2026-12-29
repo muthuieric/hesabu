@@ -210,9 +210,10 @@ function Editor({
           </details>
         </section>
         <Lines lines={lines} setLines={setLines} accounts={accounts} rates={rates} currency={currency} buying={BUYING.includes(kind)}>
-          <Field label={kind === 'bill' || kind === 'supplier_credit' ? 'Notes' : `Note to ${t.contacts}`}>
-            {(fid) => <textarea id={fid} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />}
-          </Field>
+          <details open={!!old?.notes}>
+            <summary>{t.contacts === 'supplier' ? 'Add a note' : 'Add a note to the customer'}</summary>
+            <Field label="Note">{(fid) => <textarea id={fid} rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} />}</Field>
+          </details>
         </Lines>
         <Problem error={save.error} />
         <div className="form-actions save-bar">

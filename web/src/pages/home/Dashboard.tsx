@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Month, MonthChart } from '../../components/MonthChart';
-import { LinkButton, Load, Money, Page, useCanEdit, useOrg } from '../../components/ui';
+import { LinkButton, Load, Page, useCanEdit, useOrg } from '../../components/ui';
 import { date, Decimal, money, today, useGet } from '../../lib/api';
 import { t } from '../../lib/i18n';
 import { calm } from '../../lib/motion';
@@ -22,48 +22,8 @@ interface Data {
   todo: Record<string, any>;
   started: { customer: boolean; invoice: boolean; statement: boolean; details: boolean };
 }
-/** How much of what is owed is late, in one bar. The words carry the meaning, and the colours only help. The total is in the figures above. */
-function Owing({ title, o, to, report }: { title: string; o: Owed; to: string; report: string }) {
-  const n = o.buckets.map(Number),
-    parts = (
-      [
-        ['Not due yet', Math.max(0, n[0]), 'ok'],
-        ['Up to 30 days late', n[1], 'mid'],
-        ['Over 30 days late', n[2] + n[3] + n[4], 'old'],
-      ] as [string, number, string][]
-    ).filter((p) => p[1] > 0),
-    all = parts.reduce((a, p) => a + p[1], 0);
-  return (
-    <div className="owing">
-      <h3>
-        <Link to={o.overdueCount ? `${to}?status=overdue` : report}>{title}</Link>
-      </h3>
-      {all === 0 ? (
-        <p className="muted">Nothing is owed.</p>
-      ) : (
-        <>
-          <div className="share" aria-hidden>
-            {parts.map(([l, v, c]) => (
-              <i key={l} className={c} style={{ flexGrow: v / all }} />
-            ))}
-          </div>
-          <ul>
-            {parts.map(([l, v, c]) => (
-              <li key={l}>
-                <i className={c} />
-                {t(l)}
-                <b className="num">{money(v.toFixed(2))}</b>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  );
-}
-
 /** Enough to act on without filling the screen. */
-const SHOWN = 5;
+const SHOWN = 4;
 const many = (n: number, one: string, more = `${one}s`) => `${n} ${n === 1 ? one : more}`;
 /** The short list of things waiting for a person. Empty most of the time, which is the point. */
 function Todo({ d }: { d: Data }) {
@@ -133,8 +93,8 @@ function Todo({ d }: { d: Data }) {
           {(all ? list : list.slice(0, SHOWN)).map(([what, why, to, late]) => (
             <li key={to + what}>
               <Link to={to}>
-                <b className={late ? 'late' : ''}>{what}</b>
-                <span>{why}</span>
+                <b>{what}</b>
+                <span className={late ? 'late' : ''}>{why}</span>
               </Link>
             </li>
           ))}
@@ -263,34 +223,8 @@ export function Dashboard({ name }: { name: string }) {
                 </section>
               )}
               <div className="home-row">
-                {d.months && <MonthChart months={d.months} />}
                 {edit && org.role === 'owner' && !(d.started.invoice && d.started.customer) ? <FirstSteps s={d.started} /> : <Todo d={d} />}
-              </div>
-              <div className="home-row">
-                {(d.receivable || d.payable) && (
-                  <section className="panel">
-                    <h2>What is late</h2>
-                    <div className="owing-pair">
-                      {d.receivable && <Owing title="Customers owe you" o={d.receivable} to="/invoices" report="/reports?r=receivable" />}
-                      {d.payable && <Owing title="You owe suppliers" o={d.payable} to="/bills" report="/reports?r=payable" />}
-                    </div>
-                  </section>
-                )}
-                {d.cash && (
-                  <section className="panel accounts">
-                    <h2>Your accounts</h2>
-                    <ul>
-                      {d.cash.map((c) => (
-                        <li key={c.id}>
-                          <Link to={`/accounts/${c.id}`}>
-                            {c.name}
-                            <Money v={c.balance} />
-                          </Link>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                {d.months && <MonthChart months={d.months} />}
               </div>
             </>
           );

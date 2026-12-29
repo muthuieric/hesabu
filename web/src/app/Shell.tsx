@@ -4,11 +4,13 @@ import { AssistantContext, AssistantPanel, useAssistant } from '../components/As
 import { Logo } from '../components/Logo';
 import { Search } from '../components/Search';
 import { findSection, Icon, newFor, Section, sectionsFor } from '../components/nav';
-import { Dialog, Menu, OrgContext, Problem } from '../components/ui';
+import { Dialog, Menu, OrgContext, Problem, TabsContext } from '../components/ui';
 import { api, OrgInfo, queryClient, useGet, useSend } from '../lib/api';
 import { language, setLanguage, t as say } from '../lib/i18n';
 import { AppRoutes } from './AppRoutes';
 import { Invitation, Me, signOut } from './session';
+/** What most people open every day. The rest sits below a line. */
+const DAILY = ['Home', 'Till', 'Sales', 'Purchases', 'Banking'];
 /** The frame around every page: the menu, search, the assistant and the business switcher. */
 export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: (id: string) => void; add: () => void }) {
   const loc = useLocation(),
@@ -23,8 +25,6 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
     setSheet(false);
     setFinding(false);
     window.scrollTo(0, 0);
-    // On a phone the tab someone is on may be past the edge.
-    document.querySelector('.section-tabs .active')?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [loc.pathname, loc.search]);
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
@@ -86,6 +86,21 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
   const tab = here?.tab,
     onTab = tab && loc.pathname === tab.to,
     tabs = here?.section.tabs ?? [];
+  const tabBar =
+    onTab && tabs.length > 1 && !(tab.to === '/reports' && loc.search) && here!.section.name !== 'Settings' ? (
+      <nav
+        className="section-tabs"
+        aria-label={here!.section.name}
+        // On a phone the tab someone is on may be past the edge.
+        ref={(el) => void el?.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'center' })}
+      >
+        {tabs.map((t) => (
+          <NavLink key={t.to} to={t.to} end>
+            {t.shown}
+          </NavLink>
+        ))}
+      </nav>
+    ) : null;
   return (
     <OrgContext.Provider value={org}>
       <AssistantContext.Provider value={chat}>
@@ -93,10 +108,16 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
           <aside>
             <div className="brand">
               <Logo />
-              <button className="find-small" onClick={() => setFinding(true)}>
-                <Icon name="search" />
-                <span className="sr">Search</span>
-              </button>
+              <span>
+                <button className="find-small" title="Search (Ctrl K)" onClick={() => setFinding(true)}>
+                  <Icon name="search" />
+                  <span className="sr">Search</span>
+                </button>
+                <button className="find-small" title="Ask Hesabu" onClick={() => chat.show()}>
+                  <Icon name="chat" />
+                  <span className="sr">Ask Hesabu</span>
+                </button>
+              </span>
             </div>
             <div className="kikoy" aria-hidden />
             <div className="side">
@@ -119,36 +140,27 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
                   {create}
                 </Menu>
               )}
-              <div className="finds">
-                <button className="find" title="Ctrl K" onClick={() => setFinding(true)}>
-                  <Icon name="search" />
-                  Search
-                </button>
-                <button className="find" aria-label="Ask Hesabu" onClick={() => chat.show()}>
-                  <Icon name="chat" />
-                  Ask
-                </button>
-              </div>
-              <nav aria-label="Main">{main.map(link)}</nav>
+              <nav aria-label="Main">
+                {main.filter((s) => DAILY.includes(s.name)).map(link)}
+                <hr />
+                {main.filter((s) => !DAILY.includes(s.name)).map(link)}
+              </nav>
               <nav aria-label="Settings" className="foot">
                 {link(settings)}
               </nav>
-              {who}
+              <Menu label={me.user.name} className="me">
+                <Link to="/settings/account">Your account</Link>
+                <button lang={language === 'en' ? 'sw' : 'en'} onClick={() => setLanguage(language === 'en' ? 'sw' : 'en')}>
+                  {language === 'en' ? 'Kiswahili' : 'English'}
+                </button>
+                <button onClick={signOut}>Sign out</button>
+              </Menu>
             </div>
           </aside>
           <main key={org.id}>
             <Asked invitations={me.invitations} choose={choose} />
             <SentForApproval />
             <PayUp owner={org.role === 'owner'} />
-            {onTab && tabs.length > 1 && here!.section.name !== 'Settings' && (
-              <nav className="section-tabs" aria-label={here!.section.name}>
-                {tabs.map((t) => (
-                  <NavLink key={t.to} to={t.to} end>
-                    {t.shown}
-                  </NavLink>
-                ))}
-              </nav>
-            )}
             {here?.section.name === 'Settings' && loc.pathname !== '/settings' && (
               <p className="back">
                 <Link to="/settings">Back to settings</Link>
@@ -159,7 +171,9 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
                 <Link to={tab.to}>Back to {tab.back ?? tab.name.toLowerCase()}</Link>
               </p>
             )}
-            <AppRoutes me={me} />
+            <TabsContext.Provider value={tabBar}>
+              <AppRoutes me={me} />
+            </TabsContext.Provider>
           </main>
           <nav className="bar" aria-label="Main, on phones">
             {bar.slice(0, 2).map(link)}

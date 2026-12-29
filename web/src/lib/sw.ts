@@ -665,4 +665,9 @@ export const SW: Record<string, string> = {
   'Paid in full': 'Imelipwa yote',
   'Due today': 'Inatakiwa leo',
   'Due tomorrow': 'Inatakiwa kesho',
+  'Add a note': 'Ongeza maelezo',
+  'Add a note to the customer': 'Ongeza maelezo kwa mteja',
+  'Choose accounts': 'Chagua akaunti',
+  'Compare or narrow down': 'Linganisha au chuja',
+  'See it in the books': 'Ione kwenye vitabu',
 };

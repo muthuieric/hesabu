@@ -93,6 +93,16 @@ export function DocumentView({ kind }: { kind: Kind }) {
     const canEmail = edit && sale && live,
       getPdf = () => pdf.mutate(`${d.number ?? 'draft'}.pdf`);
     const more = [
+      canEmail && (
+        <button
+          key="email"
+          onClick={() => setOpen('email')}
+          disabled={!org.canEmail}
+          title={org.canEmail ? undefined : 'Add your email settings to api/.env to turn this on'}
+        >
+          Email
+        </button>
+      ),
       sale && canEmail && (
         <button key="pdf" onClick={getPdf}>
           Download PDF
@@ -172,6 +182,11 @@ export function DocumentView({ kind }: { kind: Kind }) {
           Delete draft
         </button>
       ),
+      d.entry_id && books && (
+        <Link key="books" to={`/journal/${d.entry_id}`}>
+          See it in the books
+        </Link>
+      ),
       edit && posted && !some(d.amount_paid) && !d.etims && (
         <button key="void" className="late" onClick={() => setOpen('void')}>
           Void {t.one}
@@ -185,20 +200,10 @@ export function DocumentView({ kind }: { kind: Kind }) {
             {more}
           </Menu>
         )}
-        {canEmail ? (
-          <button
-            onClick={() => setOpen('email')}
-            disabled={!org.canEmail}
-            title={org.canEmail ? undefined : 'Add your email settings to api/.env to turn this on'}
-          >
-            Email
+        {sale && !canEmail && (
+          <button disabled={pdf.isPending} onClick={getPdf}>
+            Download PDF
           </button>
-        ) : (
-          sale && (
-            <button disabled={pdf.isPending} onClick={getPdf}>
-              Download PDF
-            </button>
-          )
         )}
         {canEmail && kind !== 'order' && <button onClick={() => setOpen('share')}>Share link</button>}
         {edit && d.status === 'draft' && (
@@ -556,11 +561,6 @@ export function DocumentView({ kind }: { kind: Kind }) {
                 </section>
               )}
               <Files of={{ documentId: id! }} files={d.files} edit={edit} />
-              {d.entry_id && books && (
-                <p>
-                  <Link to={`/journal/${d.entry_id}`}>See how this was recorded in the books</Link>
-                </p>
-              )}
             </div>
             {open === 'credit' && <CreditDialog d={d} onClose={() => setOpen('')} />}
           </div>

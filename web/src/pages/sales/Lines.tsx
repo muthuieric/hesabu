@@ -84,6 +84,8 @@ export function Lines({
     stock = useHas('stock') || lines.some((l) => l.itemId),
     items = (useGet<any[]>(stock ? '/items' : null).data ?? []).filter((i) => i.is_active);
   const [discounts, setDiscounts] = useState(() => lines.some((l) => l.discountPercent));
+  // What was sold nearly always goes to the usual account. What was bought does not, so there it is always asked.
+  const [chosen, setChosen] = useState(() => buying || lines.some((l) => !l.itemId && l.accountId !== accounts[0]?.[0]));
   const pick = (k: number, id: string) => {
     const i = items.find((x) => x.id === id);
     patch(
@@ -140,7 +142,7 @@ export function Lines({
                 {items.length > 0 && (
                   <td className="l-item" data-l={say('Product')}>
                     <select aria-label={`Line ${i + 1} product`} value={l.itemId} onChange={(e) => pick(l.key, e.target.value)}>
-                      <option value="">None</option>
+                      <option value="">Choose…</option>
                       {items.map((x) => (
                         <option key={x.id} value={x.id}>
                           {x.name}
@@ -177,20 +179,22 @@ export function Lines({
                   {buying && items.find((x) => x.id === l.itemId)?.kind === 'stock' ? (
                     <small>Goes into stock</small>
                   ) : (
-                    <select
-                      className="line-account"
-                      title="The account this is recorded under"
-                      aria-label={`Line ${i + 1} account`}
-                      value={l.accountId}
-                      required
-                      onChange={(e) => patch(l.key, { accountId: e.target.value })}
-                    >
-                      {accounts.map(([v, n]) => (
-                        <option key={v} value={v}>
-                          {n}
-                        </option>
-                      ))}
-                    </select>
+                    chosen && (
+                      <select
+                        className="line-account"
+                        title="The account this is recorded under"
+                        aria-label={`Line ${i + 1} account`}
+                        value={l.accountId}
+                        required
+                        onChange={(e) => patch(l.key, { accountId: e.target.value })}
+                      >
+                        {accounts.map(([v, n]) => (
+                          <option key={v} value={v}>
+                            {n}
+                          </option>
+                        ))}
+                      </select>
+                    )
                   )}
                 </td>
                 <td data-l={say('Quantity')}>
@@ -266,22 +270,29 @@ export function Lines({
       </div>
       <div className="editor-foot">
         <div>
-          <button
-            type="button"
-            onClick={() =>
-              setLines([
-                ...lines,
-                { ...blankLine(accounts, rates), accountId: lines.at(-1)!.accountId, taxRateId: lines.at(-1)!.taxRateId },
-              ])
-            }
-          >
-            Add line
-          </button>{' '}
-          {!discounts && (
-            <button type="button" className="quiet" onClick={() => setDiscounts(true)}>
-              Add a discount
-            </button>
-          )}
+          <div className="line-tools">
+            <button
+              type="button"
+              onClick={() =>
+                setLines([
+                  ...lines,
+                  { ...blankLine(accounts, rates), accountId: lines.at(-1)!.accountId, taxRateId: lines.at(-1)!.taxRateId },
+                ])
+              }
+            >
+              Add line
+            </button>{' '}
+            {!discounts && (
+              <button type="button" className="quiet" onClick={() => setDiscounts(true)}>
+                Add a discount
+              </button>
+            )}
+            {!chosen && (
+              <button type="button" className="quiet" onClick={() => setChosen(true)}>
+                Choose accounts
+              </button>
+            )}
+          </div>
           {children}
         </div>
         <table className="sums">

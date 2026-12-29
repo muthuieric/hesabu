@@ -116,7 +116,7 @@ export function Filters({ list, find, dates = false, children }: { list: List; f
   }, [text]);
   const custom = dates && (own || match === 'own');
   return (
-    <div className="filters" role="search">
+    <div className="filters bare" role="search">
       <div className="field find-box">
         <label htmlFor="find">Search</label>
         <input id="find" type="search" value={text} maxLength={80} placeholder={find} onChange={(e) => setText(e.target.value)} />
@@ -183,15 +183,37 @@ export const Pick = ({
   label: string;
   all: string;
   options: [string, string][];
-}) => <Select label={label} value={list.get(k)} set={(v) => list.set({ [k]: v })} required={false} placeholder={all} options={options} />;
+}) => (
+  <Select
+    label={label}
+    value={list.get(k)}
+    set={(v) => list.set({ [k]: v })}
+    required={false}
+    placeholder={`${say(label)}: ${say(all).toLowerCase()}`}
+    options={options}
+  />
+);
 /** The filter people use most, with every choice in view and one press away. */
-export const Chips = ({ list, k, label, options }: { list: List; k: string; label: string; options: [string, string][] }) => (
+export const Chips = ({
+  list,
+  k,
+  label,
+  options,
+  children,
+}: {
+  list: List;
+  k: string;
+  label: string;
+  options: [string, string][];
+  children?: ReactNode;
+}) => (
   <div className="segments" role="group" aria-label={label}>
     {options.map(([v, l]) => (
       <button key={v} type="button" aria-pressed={list.get(k) === v} onClick={() => list.set({ [k]: v })}>
         {say(l)}
       </button>
     ))}
+    {children}
   </div>
 );
 export const NoMatch = ({ list }: { list: List }) => (

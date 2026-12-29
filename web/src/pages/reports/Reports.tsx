@@ -106,7 +106,9 @@ function Report() {
   const yearStart = `${m >= s ? y : y - 1}-${String(s).padStart(2, '0')}-01`;
   const branches = useBranches();
   const [from, setFrom] = useState(tab[0] === 'vat-lines' ? monthRange(-1).from : yearStart),
-    [to, setTo] = useState(tab[0] === 'vat-lines' ? monthRange(-1).to : now);
+    [to, setTo] = useState(tab[0] === 'vat-lines' ? monthRange(-1).to : now),
+    [own, setOwn] = useState(false),
+    [more, setMore] = useState(false);
   const presets: [string, string, string][] = [
     ['This month', monthRange(0).from, monthRange(0).to],
     ['Last month', monthRange(-1).from, monthRange(-1).to],
@@ -506,43 +508,58 @@ function Report() {
   return (
     <Page title={tab[1]} actions={<button onClick={() => window.print()}>Print or save PDF</button>}>
       <div className="filters">
-        {pnl && <ProjectSelect value={project} set={setProject} none="All projects" />}
-        {pnl && branches.length > 0 && (
+        {range && (
           <Select
-            label="Branch"
-            value={branch}
-            set={setBranch}
-            required={false}
-            placeholder="All branches"
-            options={[['main', 'Main store'], ...branches.map((b) => [b.id, b.name] as [string, string])]}
-          />
-        )}
-        {canCompare && (
-          <Select
-            label="Compare with"
-            value={against}
-            set={setAgainst}
-            required={false}
-            placeholder="Nothing"
+            label="Dates"
+            value={own ? 'own' : String(presets.findIndex(([, a, b]) => a === from && b === to))}
+            set={(v) => {
+              const p = presets[Number(v)];
+              setOwn(v === 'own');
+              if (p) {
+                setFrom(p[1]);
+                setTo(p[2]);
+              }
+            }}
             options={[
-              ['year', 'A year earlier'],
-              ['before', pnl ? 'The days just before' : 'The end of last month'],
+              ...presets.map(([l], i) => [String(i), l] as [string, string]),
+              ...(own || presets.some(([, a, b]) => a === from && b === to) ? [] : [['-1', 'Other dates'] as [string, string]]),
+              ['own', 'Choose dates…'],
             ]}
           />
         )}
-        {range && <Text label="From" type="date" value={from} set={setFrom} />}
-        <Text label={range ? 'To' : 'As of'} type="date" value={to} set={setTo} />
-        {range &&
-          presets.map(([l, a, b]) => (
-            <button
-              key={l}
-              type="button"
-              onClick={() => {
-                setFrom(a);
-                setTo(b);
-              }}
-            >
-              {say(l)}
+        {range && own && <Text label="From" type="date" value={from} set={setFrom} />}
+        {(!range || own) && <Text label={range ? 'To' : 'As of'} type="date" value={to} set={setTo} />}
+        {(pnl || canCompare) &&
+          (more ? (
+            <>
+              {pnl && <ProjectSelect value={project} set={setProject} none="All projects" />}
+              {pnl && branches.length > 0 && (
+                <Select
+                  label="Branch"
+                  value={branch}
+                  set={setBranch}
+                  required={false}
+                  placeholder="All branches"
+                  options={[['main', 'Main store'], ...branches.map((b) => [b.id, b.name] as [string, string])]}
+                />
+              )}
+              {canCompare && (
+                <Select
+                  label="Compare with"
+                  value={against}
+                  set={setAgainst}
+                  required={false}
+                  placeholder="Nothing"
+                  options={[
+                    ['year', 'A year earlier'],
+                    ['before', pnl ? 'The days just before' : 'The end of last month'],
+                  ]}
+                />
+              )}
+            </>
+          ) : (
+            <button type="button" className="quiet" onClick={() => setMore(true)}>
+              Compare or narrow down
             </button>
           ))}
       </div>
