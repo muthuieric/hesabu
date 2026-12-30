@@ -17,13 +17,14 @@ import {
 import { z } from 'zod';
 import { areaOf, need, Needs } from '../common/access';
 import { Org, Zod, zDate, zId, zOptional, zPercent, zPrice, zRate, zText, zVoid } from '../common/http';
-import { dec, Decimal, lineAmounts, round2, str, sum } from '../common/money';
+import { dec, Decimal, lineAmounts, money, round2, str, sum } from '../common/money';
 import { listFields, orderBy, paging, Where } from '../common/paging';
 import { audit, Ctx, Db, nextNumber, Tx } from '../db/db.service';
 import { acceptOnPosting, release } from '../etims/accept';
 import { queueForKra } from '../etims/queue';
 import { Stock } from '../stock/stock';
 import { Ledger, Line } from '../ledger/ledger';
+import { Deposit, depositOf, depositParts, depositTotal, inForce, mayVoid, released, restPrice, waits } from './deposits';
 
 const zKind = z.enum(['invoice', 'bill', 'quote', 'credit_note', 'order', 'supplier_credit']);
 export type Kind = z.infer<typeof zKind>;
@@ -43,6 +44,7 @@ export const zLines = z
   )
   .min(1, 'Add at least one line')
   .max(200);
+export const zDepositPercent = z.number().int('Use a whole number').min(1).max(90);
 const Input = z
   .object({
     kind: zKind,
@@ -60,6 +62,8 @@ const Input = z
       .nullish(),
     fxRate: zRate.nullish(),
     etimsNo: zOptional(60),
+    /** On a quote: how much of it the customer pays on accepting. */
+    depositPercent: zDepositPercent.nullish(),
     lines: zLines,
   })
   .refine((d) => d.dueDate >= d.issueDate, 'The due date cannot be before the issue date');
@@ -105,7 +109,7 @@ export class Documents {
     private readonly stock: Stock,
   ) {}
 
-  async save(tx: Tx, ctx: Ctx, b: DocumentInput, id?: string): Promise<string> {
+  async save(tx: Tx, ctx: Ctx, b: DocumentInput, id?: string, deposit?: Deposit | null): Promise<string> {
     const contactKind = BUYING.includes(b.kind) ? 'supplier' : 'customer';
     const c = await tx.query('SELECT 1 FROM contacts WHERE id = $1 AND kind = $2', [b.contactId, contactKind]);
     if (!c.rowCount) throw new BadRequestException(`Choose a ${contactKind}.`);
@@ -150,6 +154,10 @@ export class Documents {
           (b.kind === 'bill' && s.kind === 'order' && s.status !== 'draft') ||
           (b.kind === 'supplier_credit' && s.kind === 'bill' && s.status === 'posted'));
       if (!fits) throw new BadRequestException('The original document does not match.');
+      if (!id && b.kind === 'invoice' && !deposit && inForce(await depositOf(tx, b.sourceId)))
+        throw new ConflictException(
+          'A deposit was invoiced for this quote. Open the quote and choose Create invoice, so that it is taken off.',
+        );
       if (['credit_note', 'supplier_credit'].includes(b.kind) && (s.currency !== currency || !dec(s.fx_rate).equals(fx)))
         throw new BadRequestException('Use the same currency and exchange rate as the original.');
     }
@@ -184,22 +192,23 @@ export class Documents {
       str(sum(lines.flatMap((l) => [l.baseNet, l.baseTax]))),
       b.kind === 'bill' || b.kind === 'supplier_credit' ? (b.etimsNo ?? null) : null,
       b.locationId ?? null,
+      b.kind === 'quote' ? (b.depositPercent ?? null) : null,
     ];
     if (id) {
       const d = await this.lock(tx, id);
       if (d.status !== 'draft') throw new ConflictException('Only drafts can be edited. Void it and create a new one.');
       if (d.kind !== b.kind) throw new BadRequestException('The type cannot be changed.');
       await tx.query(
-        'UPDATE documents SET contact_id=$2, issue_date=$3, due_date=$4, reference=$5, notes=$6, subtotal=$7, tax_total=$8, total=$9, project_id=$10, currency=$11, fx_rate=$12, base_total=$13, etims_no=$14, location_id=$15 WHERE id=$1',
+        'UPDATE documents SET contact_id=$2, issue_date=$3, due_date=$4, reference=$5, notes=$6, subtotal=$7, tax_total=$8, total=$9, project_id=$10, currency=$11, fx_rate=$12, base_total=$13, etims_no=$14, location_id=$15, deposit_percent=$16 WHERE id=$1',
         [id, ...values],
       );
       await tx.query('DELETE FROM document_lines WHERE document_id = $1', [id]);
     } else {
       id = (
         await tx.query(
-          `INSERT INTO documents (org_id, kind, created_by, source_id, contact_id, issue_date, due_date, reference, notes, subtotal, tax_total, total, project_id, currency, fx_rate, base_total, etims_no, location_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
-          [ctx.orgId, b.kind, ctx.userId, b.sourceId ?? null, ...values],
+          `INSERT INTO documents (org_id, kind, created_by, source_id, contact_id, issue_date, due_date, reference, notes, subtotal, tax_total, total, project_id, currency, fx_rate, base_total, etims_no, location_id, deposit_percent, deposit_invoice_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+          [ctx.orgId, b.kind, ctx.userId, b.sourceId ?? null, ...values, deposit?.id ?? null],
         )
       ).rows[0].id as string;
     }
@@ -254,8 +263,13 @@ export class Documents {
       .rows) {
       byAccount.set(l.account_id, (byAccount.get(l.account_id) ?? dec(0)).plus(l.net));
     }
-    const amounts = [...byAccount].map(([accountId, amount]) => ({ accountId, amount }));
-    const tax = total.minus(sum(amounts.map((a) => a.amount)));
+    let amounts = [...byAccount].map(([accountId, amount]) => ({ accountId, amount }));
+    const net = sum(amounts.map((a) => a.amount)),
+      tax = total.minus(net);
+    const held = (await waits(tx, d)) || d.deposit_invoice_id ? await this.ledger.systemAccount(tx, 'customer_deposits') : null;
+    // A deposit is not income yet, and neither is money given back out of one.
+    if (held && !d.deposit_invoice_id) amounts = [{ accountId: held, amount: net }];
+    const earned = held && d.deposit_invoice_id ? await released(tx, d.deposit_invoice_id) : [];
     const moves = await this.stock.plan(tx, d);
     const lines: Line[] =
       kind === 'invoice'
@@ -263,6 +277,9 @@ export class Documents {
             { accountId: await this.ledger.systemAccount(tx, 'receivable'), contactId: d.contact_id, debit: total },
             ...amounts.map((a) => ({ accountId: a.accountId, credit: a.amount })),
             { accountId: await this.ledger.systemAccount(tx, 'vat_output'), credit: tax },
+            // The deposit was invoiced and taxed before. Now that the work is done, it becomes income.
+            ...(earned.length ? [{ accountId: held!, debit: sum(earned.map((e) => e.net)) }] : []),
+            ...earned.map((e) => ({ accountId: e.account_id, credit: dec(e.net) })),
           ]
         : kind === 'credit_note'
           ? [
@@ -354,6 +371,7 @@ export class Documents {
           : 'KRA does not allow sent credit notes to be cancelled.',
       );
     }
+    await mayVoid(tx, d);
     await release(tx, 'document_id', id);
     if (!dec(d.amount_paid).isZero()) throw new ConflictException('This has payments or credits against it. Undo those first.');
     // Otherwise a report for a date in between would show the payment but not what it paid for.
@@ -379,50 +397,105 @@ export class Documents {
     const d = await this.lock(tx, id);
     if (!['quote', 'order'].includes(d.kind) || d.status === 'draft')
       throw new BadRequestException('Only issued quotes and orders can be accepted or declined.');
-    if ((await tx.query(`SELECT 1 FROM documents WHERE source_id = $1 AND kind = 'invoice'`, [id])).rowCount)
+    if ((await tx.query(`SELECT 1 FROM documents WHERE source_id = $1 AND kind = 'invoice' AND status <> 'void'`, [id])).rowCount)
       throw new ConflictException('This quote already has an invoice.');
     if (
       status === 'declined' &&
       (await tx.query(`SELECT 1 FROM documents WHERE source_id = $1 AND kind = 'bill' AND status <> 'void'`, [id])).rowCount
     )
       throw new ConflictException('This order already has a bill.');
+    const deposit = status === 'declined' && d.kind === 'quote' ? await depositOf(tx, id) : null;
+    if (deposit && dec(deposit.credited).lessThan(deposit.total))
+      throw new ConflictException(`Deposit invoice ${deposit.number} was made for this quote. Void or credit it first.`);
     await tx.query('UPDATE documents SET status = $2 WHERE id = $1', [id, status]);
     await audit(tx, ctx, status, d.kind === 'order' ? 'purchase order' : 'quote', id, { number: d.number });
     return { id };
   }
 
-  /** Copies a quote into a draft invoice, or an order into a draft bill. An order can be billed in parts, so it can have several bills. */
+  /** Makes the invoice for a deposit on a quote, and posts it. The money may be on its way already, or the customer pays it like any other invoice. */
+  async deposit(tx: Tx, ctx: Ctx, id: string, b: { date: string; dueDays?: number; percent?: number | null; paidNow?: boolean }) {
+    const d = await this.lock(tx, id);
+    if (d.kind !== 'quote' || !['issued', 'accepted'].includes(d.status))
+      throw new BadRequestException('A deposit can only be taken on an issued quote.');
+    if ((await tx.query(`SELECT 1 FROM documents WHERE source_id = $1 AND kind = 'invoice' AND status <> 'void'`, [id])).rowCount)
+      throw new ConflictException('This quote already has an invoice.');
+    const old = await depositOf(tx, id);
+    if (old) throw new ConflictException(`Deposit invoice ${old.number} was already made for this quote.`);
+    const percent = b.percent ?? d.deposit_percent;
+    if (!percent) throw new BadRequestException('Choose how much of the quote to ask for.');
+    const lines = (await tx.query('SELECT * FROM document_lines WHERE document_id = $1 ORDER BY line_no', [id])).rows,
+      parts = depositParts(lines, percent);
+    if (!parts.length) throw new BadRequestException('This quote is too small for a deposit.');
+    if (d.status === 'issued') await this.setQuoteStatus(tx, ctx, id, 'accepted');
+    const names = new Map(
+      (await tx.query('SELECT id, name FROM accounts WHERE id = ANY($1)', [parts.map((p) => p.accountId)])).rows.map((a) => [a.id, a.name]),
+    );
+    const invoice = await this.save(tx, ctx, {
+      kind: 'invoice',
+      contactId: d.contact_id,
+      issueDate: b.date,
+      dueDate: addDays(b.date, b.dueDays ?? 0),
+      reference: d.number,
+      notes: null,
+      projectId: d.project_id,
+      locationId: d.location_id,
+      currency: d.currency,
+      fxRate: dec(d.fx_rate).toString(),
+      lines: parts.map((p) => ({
+        description: `${percent}% deposit on quote ${d.number}${parts.length > 1 ? `, ${names.get(p.accountId)} at ${dec(p.rate).toString()}% VAT` : ''}`,
+        quantity: '1',
+        unitPrice: str(p.net),
+        accountId: p.accountId,
+        taxRateId: p.taxRateId,
+      })),
+    });
+    await tx.query('UPDATE documents SET deposit_for = $2, deposit_percent = $3 WHERE id = $1', [invoice, id, percent]);
+    return this.post(tx, ctx, invoice, { paidNow: b.paidNow });
+  }
+
+  /** Copies a quote into a draft invoice, less any deposit, or an order into a draft bill. An order can be billed in parts, so it can have several bills. */
   async convert(tx: Tx, ctx: Ctx, id: string, date: string, dueDays: number) {
     await this.setQuoteStatus(tx, ctx, id, 'accepted');
     const d = await this.lock(tx, id),
       order = d.kind === 'order';
     const lines = (await tx.query('SELECT * FROM document_lines WHERE document_id = $1 ORDER BY line_no', [id])).rows;
+    const deposit = order ? null : inForce(await depositOf(tx, id)),
+      off = deposit?.percent ?? 0;
     return {
-      id: await this.save(tx, ctx, {
-        kind: order ? 'bill' : 'invoice',
-        etimsNo: null,
-        sourceId: id,
-        contactId: d.contact_id,
-        issueDate: date,
-        dueDate: addDays(date, dueDays),
-        reference: order ? null : d.number,
-        notes: d.notes,
-        projectId: d.project_id,
-        locationId: d.location_id,
-        currency: d.currency,
-        fxRate: dec(d.fx_rate).toString(),
-        lines: lines.map((l) => ({
-          description: l.description,
-          quantity: l.quantity,
-          unitPrice: l.unit_price,
-          accountId: l.account_id,
-          taxRateId: l.tax_rate_id,
-          itemId: l.item_id,
-          discountPercent: l.discount_percent,
-          batch: l.batch,
-          expiresOn: l.expires_on,
-        })),
-      }),
+      id: await this.save(
+        tx,
+        ctx,
+        {
+          kind: order ? 'bill' : 'invoice',
+          etimsNo: null,
+          sourceId: id,
+          contactId: d.contact_id,
+          issueDate: date,
+          dueDate: addDays(date, dueDays),
+          reference: order ? null : d.number,
+          notes:
+            [deposit && `Less the ${off}% deposit of ${d.currency} ${money(deposit.total)} on invoice ${deposit.number}.`, d.notes]
+              .filter(Boolean)
+              .join('\n') || null,
+          projectId: d.project_id,
+          locationId: d.location_id,
+          currency: d.currency,
+          fxRate: dec(d.fx_rate).toString(),
+          lines: lines.map((l) => ({
+            description: deposit ? `${l.description.slice(0, 275)} (remaining ${100 - off}%)` : l.description,
+            quantity: l.quantity,
+            unitPrice: deposit ? restPrice(l, off) : l.unit_price,
+            accountId: l.account_id,
+            taxRateId: l.tax_rate_id,
+            itemId: l.item_id,
+            discountPercent: l.discount_percent,
+            batch: l.batch,
+            expiresOn: l.expires_on,
+          })),
+        },
+        undefined,
+        deposit,
+      ),
     };
   }
 
@@ -433,10 +506,12 @@ export class Documents {
         `SELECT d.id, d.kind, d.number, d.status, d.contact_id, d.issue_date, d.due_date, d.reference, d.notes, d.subtotal, d.tax_total, d.total,
               d.currency, d.fx_rate, d.base_total, d.project_id, (SELECT name FROM projects WHERE id = d.project_id) AS project, d.location_id, (SELECT name FROM locations WHERE id = d.location_id) AS location,
               d.amount_paid, d.total - d.amount_paid AS balance, d.entry_id, d.etims_no, d.etims_exempt, d.source_id, s.number AS source_number, s.kind AS source_kind,
+              d.deposit_percent, d.deposit_for, (SELECT q.number FROM documents q WHERE q.id = d.deposit_for) AS deposit_for_number,
+              (SELECT json_build_object('id', x.id, 'number', x.number, 'total', x.total::text, 'percent', x.deposit_percent) FROM documents x WHERE x.id = d.deposit_invoice_id) AS deposit_off,
               c.name AS contact, c.email, c.phone, c.tax_pin, c.address,
               (SELECT json_build_object('status', q.status, 'error', q.error, 'environment', q.environment, 'receipt_no', q.receipt_no, 'internal_data', q.internal_data,
                  'signature', q.signature, 'signed_at', q.signed_at, 'scu_id', q.scu_id, 'qr_url', q.qr_url) FROM etims_submissions q WHERE q.document_id = d.id) AS etims,
-              (SELECT i.id FROM documents i WHERE i.source_id = d.id AND i.kind = 'invoice') AS invoice_id,
+              (SELECT i.id FROM documents i WHERE i.source_id = d.id AND i.kind = 'invoice' AND i.status <> 'void') AS invoice_id,
               (SELECT json_agg(json_build_object('id', i.id, 'number', i.number, 'status', i.status) ORDER BY i.created_at) FROM documents i WHERE i.source_id = d.id AND i.kind = 'bill') AS bills
        FROM documents d JOIN contacts c ON c.id = d.contact_id LEFT JOIN documents s ON s.id = d.source_id WHERE d.id = $1`,
         [id],
@@ -450,7 +525,14 @@ export class Documents {
         [id],
       )
     ).rows;
-    return { ...d, lines };
+    const deposit = d.kind === 'quote' ? await depositOf(tx, id) : null;
+    return {
+      ...d,
+      lines,
+      /** The deposit invoice of a quote, when there is one, and what the customer is asked for on accepting. */
+      deposit,
+      deposit_total: deposit ? deposit.total : d.kind === 'quote' && d.deposit_percent ? str(depositTotal(lines, d.deposit_percent)) : null,
+    };
   }
 
   async lock(tx: Tx, id: string) {
@@ -467,6 +549,7 @@ export class Documents {
 
 export const addDays = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 const Convert = z.object({ date: zDate, dueDays: z.number().int().min(0).max(365) });
+const TakeDeposit = Convert.extend({ percent: zDepositPercent });
 
 @Needs('sales', 'purchases')
 @Controller('documents')
@@ -594,6 +677,13 @@ export class DocumentsController {
     return this.db.run(ctx, async (tx) => {
       await this.mine(tx, ctx, id, 'edit');
       return this.docs.convert(tx, ctx, id, b.date, b.dueDays);
+    });
+  }
+  @Post(':id/deposit')
+  deposit(@Org() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body(new Zod(TakeDeposit)) b: z.infer<typeof TakeDeposit>) {
+    return this.db.run(ctx, async (tx) => {
+      await this.mine(tx, ctx, id, 'edit');
+      return this.docs.deposit(tx, ctx, id, b);
     });
   }
   @Post(':id/void')

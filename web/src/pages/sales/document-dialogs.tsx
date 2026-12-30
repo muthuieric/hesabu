@@ -79,18 +79,23 @@ export function Files({ of, files, edit }: { of: FileOf; files: any[]; edit: boo
   );
 }
 
-/** A private link for the customer. They need no account, and see only this one document. */
-export function ShareDialog({ id, org, onClose }: { id: string; org: string; onClose: () => void }) {
-  const [copied, setCopied] = useState(false),
-    make = useSend(() => api('POST', `/documents/${id}/link`)),
-    stop = useSend(() => api('DELETE', `/documents/${id}/link`), onClose),
+/** A private link for the customer. They need no account, and see only one document, or everything of their own. */
+export function ShareDialog({ id, contact, org, onClose }: { id: string; contact?: boolean; org: string; onClose: () => void }) {
+  const at = `/${contact ? 'contacts' : 'documents'}/${id}/link`,
+    [copied, setCopied] = useState(false),
+    make = useSend(() => api('POST', at)),
+    stop = useSend(() => api('DELETE', at), onClose),
     d = make.data;
   useEffect(() => make.mutate(undefined), []);
   const base = d?.publicUrl || location.origin,
     url = d ? `${base}${d.path}` : '',
     here = /\/\/(localhost|127\.|\[::1\])/.test(base);
   const what = d?.kind === 'quote' ? 'quote' : d?.kind === 'invoice' ? 'invoice' : 'credit note';
-  const text = d && `Hello ${d.contact}, here is ${what} ${d.number} from ${org}: ${url}`,
+  const text =
+      d &&
+      (contact
+        ? `Hello ${d.contact}, here are your invoices from ${org}, and what is left to pay: ${url}`
+        : `Hello ${d.contact}, here is ${what} ${d.number} from ${org}: ${url}`),
     phone = (d?.phone ?? '').replace(/\D/g, '').replace(/^0(?=[17]\d{8}$)/, '254');
   return (
     <Dialog title="Share with the customer" onClose={onClose}>
@@ -98,13 +103,20 @@ export function ShareDialog({ id, org, onClose }: { id: string; org: string; onC
       {d && (
         <div className="stack">
           <p>
-            {d.kind === 'quote'
-              ? 'They can read the quote, download it, and accept or decline it. You see the answer here.'
-              : d.kind === 'invoice'
-                ? 'They can read the invoice, download it and see how to pay. If M-Pesa is connected they can pay from the page.'
-                : 'They can read the credit note and download it.'}
+            {contact
+              ? 'One page with all their invoices and quotes, what they owe, and a button to pay. It is always up to date, so you send it once.'
+              : d.kind === 'quote'
+                ? 'They can read the quote, download it, and accept or decline it. If you ask for a deposit, they can pay it there too.'
+                : d.kind === 'invoice'
+                  ? 'They can read the invoice, download it and see how to pay. If M-Pesa is connected they can pay from the page.'
+                  : 'They can read the credit note and download it.'}
           </p>
-          <Field label="Private link" hint="Anyone who has this link can open this one document.">
+          <Field
+            label="Private link"
+            hint={
+              contact ? 'Anyone who has this link can see what this customer owes.' : 'Anyone who has this link can open this one document.'
+            }
+          >
             {(i) => <input id={i} readOnly value={url} onFocus={(e) => e.target.select()} />}
           </Field>
           {here && (
@@ -204,6 +216,101 @@ export function ConvertDialog({ id, order, onClose }: { id: string; order: boole
           </button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+/** An invoice for part of a quote, before the work starts. */
+export function DepositDialog({ id, percent, onClose }: { id: string; percent: number | null; onClose: () => void }) {
+  const nav = useNavigate(),
+    [p, setP] = useState(String(percent ?? 50)),
+    [d, setD] = useState(today()),
+    [days, setDays] = useState('0');
+  const send = useSend(
+    () => api('POST', `/documents/${id}/deposit`, { date: d, dueDays: Number(days), percent: Number(p) }),
+    (r) => nav(`/invoices/${r.id}`),
+  );
+  return (
+    <Dialog title="Create a deposit invoice" onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          send.mutate(undefined);
+        }}
+      >
+        <p>
+          For a deposit paid by bank or cash. It marks the quote as accepted and posts an invoice for this part. The invoice you create
+          later is for the rest.
+        </p>
+        <div className="grid3">
+          <Text label="Part of the quote, %" type="number" min={1} max={90} value={p} set={setP} required />
+          <Text label="Invoice date" type="date" value={d} set={setD} required />
+          <Text label="Days to pay" type="number" min={0} max={365} value={days} set={setDays} required />
+        </div>
+        <Problem error={send.error} />
+        <div className="form-actions">
+          <button className="primary" disabled={send.isPending}>
+            Post deposit invoice
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** Sets money that arrived against one invoice, or against everything its customer owes. */
+export function AllocateDialog({
+  r,
+  from,
+  path,
+  none,
+  onClose,
+}: {
+  r: any;
+  from: string;
+  path: string;
+  none: string;
+  onClose: () => void;
+}) {
+  const q = useGet('/documents?kind=invoice&status=open&size=500'),
+    [id, setId] = useState('');
+  const send = useSend(() => api('POST', path, id === 'all' ? { contactId: r.contact_id } : { documentId: id }), onClose);
+  return (
+    <Dialog title={`${money(r.amount)} from ${from}`} onClose={onClose}>
+      <Load q={q}>
+        {(d) => {
+          const open = d.rows.filter((x: any) => x.currency === 'KES'),
+            fit = open.filter((x: any) => !new Decimal(x.balance).lessThan(r.amount)),
+            theirs = open.filter((x: any) => r.contact_id && x.contact_id === r.contact_id),
+            all = theirs.reduce((a: Decimal, x: any) => a.plus(x.balance), new Decimal(0));
+          const options = [
+            ...(theirs.length > 1 && !all.lessThan(r.amount)
+              ? [['all', `All that ${r.contact} owes, oldest first`] as [string, string]]
+              : []),
+            ...fit.map((x: any) => [x.id, `${x.number}, ${x.contact}, ${money(x.balance)} left`] as [string, string]),
+          ];
+          return (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                send.mutate(undefined);
+              }}
+            >
+              {options.length === 0 ? (
+                <p>{none}</p>
+              ) : (
+                <Select label="Invoice" value={id} set={setId} placeholder="Choose…" options={options} />
+              )}
+              <Problem error={send.error} />
+              <div className="form-actions">
+                <button className="primary" disabled={!id || send.isPending}>
+                  Record payment
+                </button>
+              </div>
+            </form>
+          );
+        }}
+      </Load>
     </Dialog>
   );
 }

@@ -712,3 +712,125 @@ dialog::backdrop {
   margin: 12vh auto;
   padding: 24px;
 }
+
+/* ---- one customer's page: what they owe, then every paper as a line to open */
+.account-top h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.account-top p {
+  margin: 4px 0 0;
+  color: var(--muted);
+}
+.account-sums {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 40px;
+  margin: 0;
+}
+.account-sums dt {
+  color: var(--muted);
+}
+.account-sums dd {
+  margin: 0;
+}
+.account-sums dt + dd {
+  font-size: 2rem;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+.papers,
+.clients,
+.clients ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.papers li + li {
+  border-top: 1px solid #e6e8f0;
+}
+.papers button {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  text-align: left;
+  font-weight: 400;
+}
+.papers button:hover {
+  background: #f6f7fb;
+}
+.papers button > span:first-child {
+  flex: 1;
+  min-width: 0;
+}
+.papers small,
+.clients small {
+  display: block;
+  color: var(--muted);
+}
+.shared .paper + .paper {
+  margin-top: 0;
+}
+/* ---- every business someone looks after */
+.deadlines {
+  margin-bottom: 32px;
+}
+.clients {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+}
+.clients > li {
+  border: 1px solid #e6e8f0;
+  border-radius: 16px;
+  padding: 18px 20px;
+}
+.clients header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  margin-bottom: 10px;
+}
+.clients header .link {
+  font-size: 1.0625rem;
+  font-weight: 650;
+}
+.clients header small {
+  margin-left: auto;
+}
+.clients li li + li {
+  margin-top: 10px;
+}
+.clients p {
+  margin: 0;
+}
+@media (max-width: 560px) {
+  .papers button {
+    gap: 10px;
+    padding-inline: 0;
+  }
+}
+/* ---- sales reports: a phone shows the name and the money, and the rest is on a wider screen and in the download */
+@media (max-width: 700px) {
+  .sales-by .wide-only {
+    display: none;
+  }
+  .sales-by :is(th, td) {
+    white-space: normal;
+  }
+  .sales-by td a {
+    white-space: normal !important; /* long names wrap, so the money stays on the screen */
+  }
+  .sales-by .r {
+    white-space: nowrap;
+  }
+}

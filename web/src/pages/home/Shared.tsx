@@ -1,26 +1,11 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Badge, docStatus, Field, Money, Problem, Text, PHONE } from '../../components/ui';
+import { Badge, docStatus, Field, Money, Problem, Text } from '../../components/ui';
 import { ApiError, api, date, money, saveBlob, trim, useGet, useSend } from '../../lib/api';
+import { CardResult, OK, PayNow, remembered } from './Pay';
 
 const NAMES: Record<string, string> = { invoice: 'Invoice', quote: 'Quote', credit_note: 'Credit note' };
 const some = (v: string) => /[1-9]/.test(v);
-const OK = /^[\w-]{32}$/;
-/** Paystack sends the customer back without the secret of the link, so that it never learns it. This browser tab remembers it meanwhile. */
-const remember = (token: string) => {
-  try {
-    sessionStorage.setItem('card-link', token);
-  } catch {
-    /* private mode: they open the link again */
-  }
-};
-const remembered = () => {
-  try {
-    return sessionStorage.getItem('card-link') ?? '';
-  } catch {
-    return '';
-  }
-};
 /** What a customer sees when they open a link they were sent. No account, and nothing but this one document. */
 export default function Shared() {
   const at = useLocation(),
@@ -89,7 +74,8 @@ export default function Shared() {
       </main>
     );
   const discount = d.lines.some((l: any) => some(l.discount_percent)),
-    owed = d.kind === 'invoice' && some(d.balance);
+    data = `/shared/${token}`,
+    deposit = d.kind === 'quote' ? d.deposit : null;
   return (
     <main className="shared">
       <div className="shared-bar">
@@ -102,8 +88,20 @@ export default function Shared() {
       </div>
       <Problem error={pdf.error} />
       {d.kind === 'quote' && <Answer token={token} d={d} />}
-      {paidRef && d.kind === 'invoice' && <CardResult token={token} reference={paidRef} />}
-      {owed && <PayNow token={token} d={d} />}
+      {paidRef && <CardResult at={data} reference={paidRef} />}
+      {d.due && (
+        <PayNow at={data} d={d} title={deposit ? 'Deposit' : undefined}>
+          {deposit && <p>{d.business.name} starts once this part of the quote is paid. The rest comes on an invoice later.</p>}
+        </PayNow>
+      )}
+      {deposit?.paid && (
+        <section className="shared-act" role="status">
+          <h2>The deposit is paid</h2>
+          <p>
+            Thank you. {d.business.name} received {d.currency} {money(deposit.amount)} and will invoice the rest.
+          </p>
+        </section>
+      )}
       <article className="paper">
         <header>
           <div>
@@ -194,6 +192,14 @@ export default function Shared() {
                 <Money v={d.total} />
               </td>
             </tr>
+            {deposit && (
+              <tr>
+                <td>Deposit to start, {deposit.percent}%</td>
+                <td className="r">
+                  <Money v={deposit.amount} />
+                </td>
+              </tr>
+            )}
             {d.kind === 'invoice' && some(d.amount_paid) && (
               <>
                 <tr>
@@ -254,6 +260,11 @@ function Answer({ token, d }: { token: string; d: any }) {
   return (
     <section className="shared-act">
       <h2>Do you accept this quote?</h2>
+      {d.deposit && (
+        <p>
+          A deposit of {d.deposit.percent}% is asked for: {d.currency} {money(d.deposit.amount)}. You can pay it here after accepting.
+        </p>
+      )}
       {!way ? (
         <p className="calls">
           <button className="primary" onClick={() => setWay('accepted')}>
@@ -282,127 +293,6 @@ function Answer({ token, d }: { token: string; d: any }) {
             </button>
           </div>
         </form>
-      )}
-    </section>
-  );
-}
-/** Shown when the customer comes back from Paystack. The server asks Paystack how it went. */
-function CardResult({ token, reference }: { token: string; reference: string }) {
-  const [tries, setTries] = useState(0),
-    check = useSend(() => api('POST', `/shared/${token}/card/check`, { reference })),
-    r = check.data as { status: string; detail: string | null; test: boolean } | undefined,
-    done = !!r && (r.status !== 'pending' || !!r.detail);
-  useEffect(() => {
-    if (done || tries > 8) return;
-    const t = setTimeout(
-      () => {
-        check.mutate(undefined);
-        setTries(tries + 1);
-      },
-      tries ? 4000 : 0,
-    );
-    return () => clearTimeout(t);
-  }, [tries, done]);
-  return (
-    <section className="shared-act" role="status">
-      {r?.status === 'paid' ? (
-        <>
-          <h2>{r.test ? 'The test payment worked' : 'Your card payment arrived'}</h2>
-          <p>{r.test ? 'No money moved, and the invoice stays unpaid.' : 'Thank you. Paystack sends the receipt to your email.'}</p>
-        </>
-      ) : done ? (
-        <>
-          <h2>The card payment did not go through</h2>
-          <p>{r!.detail}</p>
-        </>
-      ) : tries > 8 ? (
-        <>
-          <h2>The card payment is not finished</h2>
-          <p>If you completed it, there is no need to pay again. It will show here once it is confirmed.</p>
-        </>
-      ) : (
-        <h2>Checking your card payment…</h2>
-      )}
-    </section>
-  );
-}
-function PayByCard({ token, d }: { token: string; d: any }) {
-  const [email, setEmail] = useState('');
-  const send = useSend(async () => {
-    const r = await api('POST', `/shared/${token}/card`, { email });
-    if (!r.url) return r; // it was paid already, and the page now shows that
-    remember(token);
-    window.location.assign(r.url);
-    return new Promise(() => undefined); // the button stays busy until Paystack's page opens
-  });
-  return (
-    <form
-      onSubmit={(e: FormEvent) => {
-        e.preventDefault();
-        send.mutate(undefined);
-      }}
-    >
-      {d.pay && <h3>Pay by card</h3>}
-      {d.card.test && <p className="notice warn">Test mode. No money moves, and the invoice stays unpaid.</p>}
-      <Text
-        label="Email for the receipt"
-        type="email"
-        value={email}
-        set={setEmail}
-        required
-        maxLength={200}
-        autoComplete="email"
-        hint="You type your card on Paystack's secure page."
-      />
-      <Problem error={send.error} />
-      <button className={d.pay ? '' : 'primary'} disabled={send.isPending}>
-        {send.isPending ? 'Opening Paystack…' : `Pay ${money(d.card.amount)} by card`}
-      </button>
-    </form>
-  );
-}
-function PayNow({ token, d }: { token: string; d: any }) {
-  const [phone, setPhone] = useState(''),
-    send = useSend(() => api('POST', `/shared/${token}/pay`, { phone })),
-    state = d.asked?.status;
-  return (
-    <section className="shared-act">
-      <h2>
-        {d.currency} {money(d.balance)} to pay
-      </h2>
-      {d.received ? (
-        <p>
-          Your card payment of {money(d.received)} arrived. {d.business.name} is recording it, so there is no need to pay again.
-        </p>
-      ) : d.pay && state === 'pending' ? (
-        <p role="status">Look at your phone and enter your M-Pesa PIN. This page changes by itself when the payment arrives.</p>
-      ) : (
-        <>
-          {d.pay && (
-            <form
-              onSubmit={(e: FormEvent) => {
-                e.preventDefault();
-                send.mutate(undefined);
-              }}
-            >
-              {state === 'failed' && <p className="notice warn">The last try did not go through. {d.asked.detail}</p>}
-              <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
-              <Problem error={send.error} />
-              <button className="primary" disabled={send.isPending}>
-                {send.isPending ? 'Sending…' : `Pay ${money(d.pay).replace(/\.00$/, '')} by M-Pesa`}
-              </button>
-            </form>
-          )}
-          {d.card && <PayByCard token={token} d={d} />}
-          {d.business.payment_details ? (
-            <>
-              {(d.pay || d.card) && <h3>Other ways to pay</h3>}
-              <p className="notes">{d.business.payment_details}</p>
-            </>
-          ) : (
-            !d.pay && !d.card && <p>Ask {d.business.name} how to pay.</p>
-          )}
-        </>
       )}
     </section>
   );

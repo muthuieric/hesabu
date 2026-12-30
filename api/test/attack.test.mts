@@ -297,7 +297,7 @@ test('no sign-in: every address refuses, except the few meant to be open', async
   assert.deepEqual(
     open.filter(
       (p) =>
-        !/^(POST|GET) \/(auth\/(register|login|login\/code|options|invite|logout|forgot|reset)|health|hooks\/|shared\/|assistant|requests$)/.test(
+        !/^(POST|GET) \/(auth\/(register|login|login\/code|options|invite|logout|forgot|reset)|health|hooks\/|shared\/|account\/|assistant|requests$)/.test(
           p,
         ),
     ),

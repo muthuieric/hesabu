@@ -1,6 +1,6 @@
 export const FEATURES: [string, string, string][] = [
   ['quotes', 'Quotes', 'Send a price before the work starts.'],
-  ['recurring', 'Recurring invoices', 'Bill the same customer every week, month or year.'],
+  ['recurring', 'Recurring invoices, bills and expenses', 'For retainers, rent, internet and anything else that repeats.'],
   ['stock', 'Products and stock', 'Price list, stock count and cost of sales.'],
   ['orders', 'Purchase orders', 'Send suppliers an LPO, then turn it into a bill.'],
   ['leave', 'Leave', 'Leave days earned and taken. Needs payroll.'],

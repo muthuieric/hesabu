@@ -53,9 +53,10 @@ const Reports = page(() => import('../pages/reports/Reports'), 'Reports'),
   Import = page(() => import('../pages/settings/Import'), 'Import'),
   KraInvoices = page(() => import('../pages/tax/KraInvoices'), 'KraInvoices'),
   Approvals = page(() => import('../pages/home/Approvals'), 'Approvals'),
+  Businesses = page(() => import('../pages/home/Businesses'), 'Businesses'),
   Till = page(() => import('../pages/till/Till'), 'Till');
 
-export function AppRoutes({ me }: { me: Me }) {
+export function AppRoutes({ me, choose }: { me: Me; choose: (id: string, to?: string) => void }) {
   return (
     <Suspense
       fallback={
@@ -66,6 +67,7 @@ export function AppRoutes({ me }: { me: Me }) {
     >
       <Routes>
         <Route path="/" element={<Dashboard name={me.user.name} />} />
+        <Route path="/businesses" element={<Businesses choose={choose} />} />
         {(['invoice', 'bill', 'quote', 'credit_note', 'order', 'supplier_credit'] as const).map((k) => [
           <Route key={k} path={PATH[k]} element={<DocumentList key={k} kind={k} />} />,
           <Route key={`${k}n`} path={`${PATH[k]}/new`} element={<DocumentEdit key={k} kind={k} />} />,
@@ -88,6 +90,9 @@ export function AppRoutes({ me }: { me: Me }) {
         <Route path="/recurring" element={<Recurring />} />
         <Route path="/recurring/new" element={<RecurringEdit key="new" />} />
         <Route path="/recurring/:id" element={<RecurringEdit />} />
+        <Route path="/recurring-costs" element={<Recurring key="costs" costs />} />
+        <Route path="/recurring-costs/new" element={<RecurringEdit key="new-cost" costs />} />
+        <Route path="/recurring-costs/:id" element={<RecurringEdit key="cost" costs />} />
         <Route path="/products" element={<Products />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/projects/:id" element={<Project />} />

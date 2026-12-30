@@ -188,6 +188,7 @@ export function Lines({
                         required
                         onChange={(e) => patch(l.key, { accountId: e.target.value })}
                       >
+                        {!l.accountId && <option value="">What is it for?</option>}
                         {accounts.map(([v, n]) => (
                           <option key={v} value={v}>
                             {n}

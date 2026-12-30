@@ -15,11 +15,12 @@ import {
   Text,
   useCanEdit,
   PHONE,
+  useOrg,
 } from '../../components/ui';
 import { Rows, Th } from '../../components/list';
 import { api, date, today, useGet, useSend } from '../../lib/api';
 import { EditContact } from './Contacts';
-import { Files } from './document-dialogs';
+import { Files, ShareDialog } from './document-dialogs';
 import { Kind, PATH, T } from './document-kinds';
 import { Statement } from './Statement';
 
@@ -32,6 +33,8 @@ export function Contact({ kind }: { kind: 'customer' | 'supplier' }) {
     edit = useCanEdit(customer ? 'sales' : 'purchases'),
     q = useGet(`/contacts/${id}`),
     [editing, setEditing] = useState(false),
+    [sharing, setSharing] = useState(false),
+    org = useOrg(),
     d = q.data;
   return (
     <Page
@@ -44,6 +47,7 @@ export function Contact({ kind }: { kind: 'customer' | 'supplier' }) {
               <Menu label="More" className="right">
                 <Link to={`/quotes/new?contact=${id}`}>New quote</Link>
                 <Link to={`/payments/received/new?contact=${id}`}>Record payment</Link>
+                <button onClick={() => setSharing(true)}>Share their page</button>
               </Menu>
             )}
             <button onClick={() => setEditing(true)}>Edit</button>
@@ -70,14 +74,19 @@ export function Contact({ kind }: { kind: 'customer' | 'supplier' }) {
       {tab === 'statement' ? (
         <Statement kind={kind} id={id!} />
       ) : (
-        <Load q={q}>{(c) => (tab === 'documents' ? <Papers c={c} /> : <Overview c={c} edit={edit} />)}</Load>
+        <Load q={q}>
+          {(c) =>
+            tab === 'documents' ? <Papers c={c} /> : <Overview c={c} edit={edit} share={customer ? () => setSharing(true) : undefined} />
+          }
+        </Load>
       )}
+      {sharing && <ShareDialog id={id!} contact org={org.name} onClose={() => setSharing(false)} />}
       {editing && d && <EditContact kind={kind} c={d} onClose={() => setEditing(false)} />}
     </Page>
   );
 }
 
-function Overview({ c, edit }: { c: any; edit: boolean }) {
+function Overview({ c, edit, share }: { c: any; edit: boolean; share?: () => void }) {
   const [person, setPerson] = useState<any>(null),
     drop = useSend((p: string) => api('DELETE', `/contacts/${c.id}/people/${p}`));
   const details = [
@@ -105,6 +114,19 @@ function Overview({ c, edit }: { c: any; edit: boolean }) {
             </dl>
           )}
         </section>
+        {share && (
+          <section className="panel">
+            <h2>Their page</h2>
+            <p className="muted">
+              {!c.link
+                ? 'One private link where they see every invoice, what they owe, and can pay.'
+                : c.link.seen_at
+                  ? `First opened ${date(new Date(c.link.seen_at).toLocaleDateString('en-CA'))}.`
+                  : 'Shared, and not opened yet.'}
+            </p>
+            {edit && <button onClick={share}>{c.link ? 'Send the link again' : 'Share their page'}</button>}
+          </section>
+        )}
         <section className="panel">
           <h2>People</h2>
           {c.people.length === 0 && <p className="muted">Who do you talk to there? Add their name and number.</p>}

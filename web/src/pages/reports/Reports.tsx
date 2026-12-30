@@ -5,10 +5,13 @@ import { addDays, date, Decimal, money, monthRange, today, trim, useGet } from '
 import { t as say } from '../../lib/i18n';
 import { CREDITS, Kind, PATH } from '../sales/document-kinds';
 import { WithoutEtims } from '../tax/Etims';
+import { SalesBy } from './Sales';
 import { VatLines } from '../tax/VatLines';
 
 const TABS: [string, string][] = [
   ['profit-and-loss', 'Profit and loss'],
+  ['sales-by-product', 'Sales by product'],
+  ['sales-by-customer', 'Sales by customer'],
   ['balance-sheet', 'Balance sheet'],
   ['cash-flow', 'Cash flow'],
   ['trial-balance', 'Trial balance'],
@@ -29,6 +32,13 @@ const LIST: [string, [string, string, string?][]][] = [
       ['balance-sheet', 'What you own, what you owe, and what the business is worth.'],
       ['cash-flow', 'Where cash came from and where it went, and why it differs from profit.'],
       ['budget', 'What you planned against what happened.', 'budgets'],
+    ],
+  ],
+  [
+    'What you sell',
+    [
+      ['sales-by-product', 'What sells best, and what you make on goods in stock.'],
+      ['sales-by-customer', 'Who buys the most from you.'],
     ],
   ],
   [
@@ -97,7 +107,8 @@ function Report() {
   const org = useOrg(),
     [params] = useSearchParams();
   const tab = TABS.find((t) => t[0] === params.get('r')) ?? TABS[0];
-  const range = tab[0] === 'profit-and-loss' || ['vat', 'vat-lines', 'no-etims', 'budget', 'cash-flow'].includes(tab[0]);
+  const selling = tab[0].startsWith('sales-by-');
+  const range = tab[0] === 'profit-and-loss' || selling || ['vat', 'vat-lines', 'no-etims', 'budget', 'cash-flow'].includes(tab[0]);
   const aged = tab[0] === 'receivable' || tab[0] === 'payable';
   const now = today(),
     y = Number(now.slice(0, 4)),
@@ -144,9 +155,11 @@ function Report() {
             ? `/tax-lines/without-etims?from=${from}&to=${to}`
             : tab[0] === 'budget'
               ? `/budgets/report?from=${from.slice(0, 7)}&to=${to.slice(0, 7)}`
-              : aged
-                ? `/reports/aged?side=${tab[0]}&asOf=${to}`
-                : `/reports/${tab[0]}?${range ? `from=${from}&to=${to}${extra}` : `asOf=${to}`}`,
+              : selling
+                ? `/reports/sales?by=${tab[0].slice(9)}&from=${from}&to=${to}${branch ? `&locationId=${branch}` : ''}`
+                : aged
+                  ? `/reports/aged?side=${tab[0]}&asOf=${to}`
+                  : `/reports/${tab[0]}?${range ? `from=${from}&to=${to}${extra}` : `asOf=${to}`}`,
   );
   const acct = (r: { id: string; name: string }) => <Link to={`/accounts/${r.id}?${range ? `from=${from}&` : ''}to=${to}`}>{r.name}</Link>;
   // With a comparison, both figures and the change stand side by side. An account that only the other period used is still shown.
@@ -333,6 +346,11 @@ function Report() {
           </div>
         );
       }
+      case 'sales-by-product':
+      case 'sales-by-customer':
+        return (
+          <SalesBy key={`${from}${to}${branch}`} d={d} by={tab[0] === 'sales-by-product' ? 'product' : 'customer'} from={from} to={to} />
+        );
       case 'vat-lines':
         return <VatLines d={d} from={from} to={to} />;
       case 'no-etims':
@@ -537,11 +555,11 @@ function Report() {
         {(!range || own) && (
           <Text label={range ? 'To' : 'As of'} type="date" value={to} set={setTo} min={range ? from || undefined : undefined} />
         )}
-        {(pnl || canCompare) &&
+        {(canCompare || (selling && branches.length > 0)) &&
           (more ? (
             <>
               {pnl && <ProjectSelect value={project} set={setProject} none="All projects" />}
-              {pnl && branches.length > 0 && (
+              {(pnl || selling) && branches.length > 0 && (
                 <Select
                   label="Branch"
                   value={branch}
@@ -567,11 +585,11 @@ function Report() {
             </>
           ) : (
             <button type="button" className="quiet" onClick={() => setMore(true)}>
-              Compare or narrow down
+              {selling ? 'Choose a branch' : 'Compare or narrow down'}
             </button>
           ))}
       </div>
-      <article className={`paper${aged || tab[0] === 'vat-lines' || compare ? ' wide-paper' : ''}`}>
+      <article className={`paper${aged || tab[0] === 'vat-lines' || selling || compare ? ' wide-paper' : ''}`}>
         <header className="report-head">
           <h2>{tab[1]}</h2>
           <p>

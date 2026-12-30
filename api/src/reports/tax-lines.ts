@@ -7,7 +7,10 @@ import { audit, Ctx, Db } from '../db/db.service';
 
 const Range = z.object({ from: zDate, to: zDate }).refine((r) => r.from <= r.to, 'The first date must come first');
 /** A document counts from its own date, and a void counts against it on the date it was voided, exactly as in the ledger. */
-const SIGNED = (table: string, day: string) => `SELECT x.*, x.${day} AS on_date, 1 AS sign FROM ${table} x WHERE x.entry_id IS NOT NULL
+export const SIGNED = (
+  table: string,
+  day: string,
+) => `SELECT x.*, x.${day} AS on_date, 1 AS sign FROM ${table} x WHERE x.entry_id IS NOT NULL
   UNION ALL SELECT x.*, r.entry_date, -1 FROM ${table} x JOIN journal_entries r ON r.reversal_of = x.entry_id`;
 
 @Needs('reports')

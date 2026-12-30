@@ -14,6 +14,7 @@ export interface Tab {
   needsApprovals?: boolean;
   needsKra?: string;
   needsPayroll?: boolean;
+  needsMany?: boolean;
 }
 export interface Section {
   name: string;
@@ -29,6 +30,7 @@ const SECTIONS: Section[] = [
     icon: 'home',
     tabs: [
       { name: 'Home', to: '/' },
+      { name: 'All businesses', to: '/businesses', needsMany: true },
       { name: 'Approvals', to: '/approvals', needsApprovals: true },
       { name: 'My leave and payslips', to: '/my-work', needsPayroll: true },
     ],
@@ -41,7 +43,13 @@ const SECTIONS: Section[] = [
       { name: 'Invoices', to: '/invoices', area: ['sales'], also: ['/credit-notes'] },
       { name: 'Quotes', to: '/quotes', area: ['sales'], feature: 'quotes' },
       { name: 'Recurring', to: '/recurring', area: ['sales'], feature: 'recurring', back: 'recurring invoices' },
-      { name: 'Payments', to: '/payments/received', area: ['sales'], also: ['/mpesa', '/cards', '/payments/refund'], back: 'payments received' },
+      {
+        name: 'Payments',
+        to: '/payments/received',
+        area: ['sales'],
+        also: ['/mpesa', '/cards', '/payments/refund'],
+        back: 'payments received',
+      },
       { name: 'Customers', to: '/customers', area: ['sales'] },
     ],
   },
@@ -51,6 +59,7 @@ const SECTIONS: Section[] = [
     tabs: [
       { name: 'Expenses', to: '/expenses', area: ['purchases'] },
       { name: 'Bills', to: '/bills', area: ['purchases'], also: ['/supplier-credits', '/payments/refund_in'] },
+      { name: 'Recurring', to: '/recurring-costs', area: ['purchases'], feature: 'recurring', back: 'recurring bills and expenses' },
       { name: 'Orders', to: '/orders', area: ['purchases'], feature: 'orders', back: 'purchase orders' },
       { name: 'Payments', to: '/payments/made', area: ['purchases'], back: 'payments made' },
       { name: 'From KRA', to: '/kra-invoices', area: ['purchases'], needsKra: 'purchases', back: 'invoices from KRA' },
@@ -151,6 +160,7 @@ export function sectionsFor(org: OrgInfo): Section[] {
         (!t.operatorOnly || org.operator) &&
         (!t.needsKra || org.kra.includes(t.needsKra)) &&
         (!t.needsPayroll || org.on_payroll) &&
+        (!t.needsMany || org.looksAfter) &&
         (!t.needsApprovals || org.approval_limit !== null) &&
         (!t.area || t.area.some((a) => org.can[a] !== 'none')),
     ),

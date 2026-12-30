@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Badge, Dialog, Field, Load, Money, Problem, Select, Text, PHONE } from '../../components/ui';
 import { Rows, Th } from '../../components/list';
 import { api, date, money, queryClient, today, trim, useGet, useSend } from '../../lib/api';
@@ -21,7 +22,14 @@ const ASKED: Record<string, [string, string]> = { pending: ['Waiting', 'warn'], 
 /** What this business pays for Hesabu. */
 export function Subscription() {
   const q = useGet('/billing'),
-    [plan, setPlan] = useState<Plan | null>(null);
+    [plan, setPlan] = useState<Plan | null>(null),
+    at = useLocation(),
+    go = useNavigate(),
+    // Kept from the first look, because the address is tidied straight after.
+    [paid] = useState(() => new URLSearchParams(at.search).get('reference'));
+  useEffect(() => {
+    if (at.search) go(at.pathname, { replace: true });
+  }, [at.search]);
   return (
     <Load q={q}>
       {(b) =>
@@ -31,6 +39,7 @@ export function Subscription() {
           </section>
         ) : (
           <>
+            {paid && <CardAnswer id={paid} />}
             <section>
               <dl className="tiles">
                 <div>
@@ -52,10 +61,10 @@ export function Subscription() {
             </section>
             <section>
               <h2>Plans</h2>
-              <PlanList plans={b.plans} now={b.planId} people={b.people} choose={b.canPay ? setPlan : undefined} />
+              <PlanList plans={b.plans} now={b.planId} people={b.people} choose={b.canPay || b.canPayByCard ? setPlan : undefined} />
             </section>
             <section>
-              <h2>{b.canPay ? 'Or pay by hand' : 'How to pay'}</h2>
+              <h2>{b.canPay || b.canPayByCard ? 'Or pay by hand' : 'How to pay'}</h2>
               {b.howToPay && <p className="notes">{b.howToPay}</p>}
               <p>
                 Use <b className="code">{b.code}</b> as the account number, so the payment finds your business by itself.
@@ -110,15 +119,87 @@ export function Subscription() {
                 </div>
               </section>
             )}
-            {plan && <PayPlan p={plan} onClose={() => setPlan(null)} />}
+            {plan && <PayPlan p={plan} mpesa={b.canPay} card={b.canPayByCard} onClose={() => setPlan(null)} />}
           </>
         )
       }
     </Load>
   );
 }
-/** Sends an M-Pesa prompt, then waits with the person until Safaricom says how it went. */
-function PayPlan({ p, onClose }: { p: Plan; onClose: () => void }) {
+/** Shown when someone comes back from Paystack. The server asks Paystack how it went. */
+function CardAnswer({ id }: { id: string }) {
+  const [tries, setTries] = useState(0),
+    [end, setEnd] = useState<{ status: string; detail: string | null } | null>(null);
+  useEffect(() => {
+    if (end || tries > 8 || !/^[0-9a-f-]{36}$/.test(id)) return;
+    let on = true;
+    const t = setTimeout(
+      async () => {
+        const r = await api('POST', `/billing/pay/${id}/check`).catch(() => null);
+        if (!on) return;
+        if (r && r.status !== 'pending') {
+          setEnd(r);
+          await queryClient.invalidateQueries();
+        } else setTries(tries + 1);
+      },
+      tries ? 4000 : 0,
+    );
+    return () => {
+      on = false;
+      clearTimeout(t);
+    };
+  }, [id, tries, end]);
+  return (
+    <p className={`notice ${end?.status === 'paid' ? 'good' : 'warn'}`} role="status">
+      {end?.status === 'paid'
+        ? 'Paid. Thank you. Paystack sends the receipt to your email.'
+        : end
+          ? `The card payment did not go through. ${end.detail ?? ''}`
+          : tries > 8
+            ? 'The card payment is not confirmed yet. If you completed it, there is no need to pay again. It is added as soon as Paystack confirms it.'
+            : 'Checking your card payment…'}
+    </p>
+  );
+}
+/** The card is typed on Paystack's own page, and the person comes back to the Subscription page. */
+function PlanByCard({ p, first }: { p: Plan; first: boolean }) {
+  const email = useGet<{ user: { email: string } }>('/auth/me').data?.user.email ?? '',
+    [to, setTo] = useState(email);
+  const send = useSend(async () => {
+    const r = await api('POST', '/billing/pay/card', { planId: p.id, email: to });
+    if (!r.url) return r; // it was paid already, and the page now shows that
+    window.location.assign(r.url);
+    return new Promise(() => undefined); // the button stays busy until Paystack's page opens
+  });
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        send.mutate(undefined);
+      }}
+    >
+      {!first && <h3>Or pay by card</h3>}
+      <Text
+        label="Email for the receipt"
+        type="email"
+        value={to}
+        set={setTo}
+        required
+        maxLength={200}
+        autoComplete="email"
+        hint="You type your card on Paystack's secure page."
+      />
+      <Problem error={send.error} />
+      <div className="form-actions">
+        <button className={first ? 'primary' : ''} disabled={send.isPending}>
+          {send.isPending ? 'Opening Paystack…' : 'Pay by card'}
+        </button>
+      </div>
+    </form>
+  );
+}
+/** Sends an M-Pesa prompt, then waits with the person until Safaricom says how it went. Or opens Paystack's page for a card. */
+function PayPlan({ p, mpesa, card, onClose }: { p: Plan; mpesa: boolean; card: boolean; onClose: () => void }) {
   const [phone, setPhone] = useState(''),
     [id, setId] = useState(''),
     [end, setEnd] = useState<{ status: string; detail: string | null } | null>(null),
@@ -168,24 +249,27 @@ function PayPlan({ p, onClose }: { p: Plan; onClose: () => void }) {
     );
   return (
     <Dialog title={title} onClose={onClose}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          send.mutate(undefined);
-        }}
-      >
-        <p>
-          <b>{cost(p)}</b> {per(p.months)}
-        </p>
-        {end && <p className="notice warn">It did not go through. {end.detail}</p>}
-        <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
-        <Problem error={send.error} />
-        <div className="form-actions">
-          <button className="primary" disabled={send.isPending}>
-            {send.isPending ? 'Sending…' : 'Send the prompt'}
-          </button>
-        </div>
-      </form>
+      <p>
+        <b>{cost(p)}</b> {per(p.months)}
+      </p>
+      {mpesa && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send.mutate(undefined);
+          }}
+        >
+          {end && <p className="notice warn">It did not go through. {end.detail}</p>}
+          <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
+          <Problem error={send.error} />
+          <div className="form-actions">
+            <button className="primary" disabled={send.isPending}>
+              {send.isPending ? 'Sending…' : 'Send the prompt'}
+            </button>
+          </div>
+        </form>
+      )}
+      {card && <PlanByCard p={p} first={!mpesa} />}
     </Dialog>
   );
 }
@@ -234,7 +318,7 @@ export function PlanList({
                     <small>Too small for the {people(here)} you have.</small>
                   ) : (
                     <button type="button" className={mine ? 'primary' : ''} onClick={() => choose(p)}>
-                      {mine ? 'Pay by M-Pesa' : 'Choose this plan'}
+                      {mine ? 'Pay for this plan' : 'Choose this plan'}
                     </button>
                   ))}
               </li>
@@ -320,12 +404,13 @@ export function PlansAdmin() {
                 value={s.billingOrgId}
                 set={(billingOrgId) => setS({ ...s, billingOrgId })}
                 required={false}
-                placeholder="Not by M-Pesa, I will record payments myself"
+                placeholder="None, I will record payments myself"
                 options={d.mine.map((m: any) => [m.id, m.name])}
               />
               <p className="muted">
                 If that business has a live M-Pesa paybill under Connections, a payment with a customer's account number extends them at
-                once. A till cannot carry an account number.
+                once. A till cannot carry an account number. If it has a live Paystack key there, businesses can also pay by card. That
+                money then waits under Sales, Payments, Card payments, for you to put in your own books.
               </p>
               <Problem error={save.error} />
               <div className="form-actions">

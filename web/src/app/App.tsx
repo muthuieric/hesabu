@@ -18,7 +18,8 @@ const Landing = lazy(() => import('../pages/home/Landing')),
   Contact = lazy(async () => ({ default: (await import('../pages/home/Public')).Contact })),
   RequestAccess = lazy(async () => ({ default: (await import('../pages/home/Public')).RequestAccess })),
   OfflineTill = lazy(async () => ({ default: (await import('../pages/till/Till')).OfflineTill }));
-const Shared = lazy(() => import('../pages/home/Shared'));
+const Shared = lazy(() => import('../pages/home/Shared')),
+  Account = lazy(() => import('../pages/home/Account'));
 /** Pages anyone can open, signed in or not. */
 const OPEN: Record<string, ReturnType<typeof lazy>> = {
   '/terms': Terms,
@@ -28,6 +29,7 @@ const OPEN: Record<string, ReturnType<typeof lazy>> = {
   '/about': About,
   '/contact': Contact,
   '/view': Shared,
+  '/account': Account,
 };
 /** An open server makes the account at once. Any other takes a request, which the person who runs it approves or declines. */
 function SignUp() {
@@ -87,14 +89,14 @@ export function App() {
         <OfflineTill />
       </Suspense>
     );
-  const choose = (id: string) => {
+  const choose = (id: string, to = '/') => {
     remember.set(id);
     setOrg(id);
     queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== '/auth/me' });
     setChosen(id);
     setAdding(false);
-    nav('/');
-  }; // The open page may belong to the other business, so start at Home.
+    nav(to);
+  }; // The open page may belong to the other business, so start at Home unless told otherwise.
   if (pathname === '/invite')
     return (
       <Join
@@ -131,7 +133,8 @@ export function App() {
     <Load q={me}>
       {(d) => {
         const found = d.orgs.find((o) => o.id === chosen) ?? d.orgs[0];
-        const org = found && { ...found, canEmail: d.canEmail, operator: d.user.operator, mayCreate: d.user.mayCreate };
+        const looksAfter = d.orgs.filter((o) => o.can.accounting !== 'none' || o.can.reports !== 'none').length > 1;
+        const org = found && { ...found, looksAfter, canEmail: d.canEmail, operator: d.user.operator, mayCreate: d.user.mayCreate };
         if (!org && !d.user.mayCreate)
           return (
             <main className="gate">

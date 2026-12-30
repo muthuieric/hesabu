@@ -18,7 +18,7 @@ import {
 import { t as say } from '../../lib/i18n';
 import { api, date, daysTo, download, isWaiting, money, tell, trim, useGet, useSend } from '../../lib/api';
 import { EtimsDialog } from '../tax/Etims';
-import { ConvertDialog, CreditDialog, EmailDialog, Files, MpesaDialog, RemindDialog, ShareDialog } from './document-dialogs';
+import { ConvertDialog, CreditDialog, DepositDialog, EmailDialog, Files, MpesaDialog, RemindDialog, ShareDialog } from './document-dialogs';
 import { late } from './DocumentList';
 import { BUYING, CREDITS, Kind, PATH, some, T } from './document-kinds';
 const when = (at: string) => new Date(at).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
@@ -59,7 +59,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
     edit = useCanEdit(BUYING.includes(kind) ? 'purchases' : 'sales');
   const q = useGet(`/documents/${id}`),
     books = useCanSee('accounting');
-  const [open, setOpen] = useState<'' | 'void' | 'email' | 'convert' | 'credit' | 'mpesa' | 'etims' | 'remind' | 'share'>(''),
+  const [open, setOpen] = useState<'' | 'void' | 'email' | 'convert' | 'credit' | 'mpesa' | 'etims' | 'remind' | 'share' | 'deposit'>(''),
     [undo, setUndo] = useState<any>(null);
   const act = useSend(async (what: string) => {
     const r = await api('POST', `/documents/${id}/${what}`);
@@ -167,12 +167,17 @@ export function DocumentView({ kind }: { kind: Kind }) {
           Create a credit note
         </Link>
       ),
+      edit && kind === 'quote' && live && !d.invoice_id && !d.deposit && d.status !== 'declined' && (
+        <button key="deposit" onClick={() => setOpen('deposit')}>
+          Create a deposit invoice
+        </button>
+      ),
       edit && kind === 'quote' && live && !d.invoice_id && d.status !== 'accepted' && (
         <button key="yes" onClick={() => act.mutate('accept')}>
           Mark as accepted
         </button>
       ),
-      edit && kind === 'quote' && live && !d.invoice_id && d.status !== 'declined' && (
+      edit && kind === 'quote' && live && !d.invoice_id && d.status !== 'declined' && !d.deposit && (
         <button key="no" onClick={() => act.mutate('decline')}>
           Mark as declined
         </button>
@@ -329,6 +334,22 @@ export function DocumentView({ kind }: { kind: Kind }) {
                     <dd>{d.location}</dd>
                   </div>
                 )}
+                {d.deposit_for && (
+                  <div className="noprint">
+                    <dt>Deposit on quote</dt>
+                    <dd>
+                      <Link to={`/quotes/${d.deposit_for}`}>{d.deposit_for_number}</Link>
+                    </dd>
+                  </div>
+                )}
+                {d.deposit_off && (
+                  <div className="noprint">
+                    <dt>Deposit taken off</dt>
+                    <dd>
+                      <Link to={`/invoices/${d.deposit_off.id}`}>{d.deposit_off.number}</Link>
+                    </dd>
+                  </div>
+                )}
                 {d.source_number && (
                   <div className="noprint">
                     <dt>From {T[d.source_kind as Kind].one}</dt>
@@ -398,6 +419,14 @@ export function DocumentView({ kind }: { kind: Kind }) {
                       <Money v={d.total} />
                     </td>
                   </tr>
+                  {d.deposit_total && (
+                    <tr>
+                      <td>Deposit to start, {d.deposit?.percent ?? d.deposit_percent}%</td>
+                      <td className="r">
+                        <Money v={d.deposit_total} />
+                      </td>
+                    </tr>
+                  )}
                   {d.currency !== org.currency && (
                     <tr>
                       <td>
@@ -492,6 +521,17 @@ export function DocumentView({ kind }: { kind: Kind }) {
                   </ul>
                 </section>
               )}
+              {d.deposit && (
+                <section>
+                  <h2>Deposit</h2>
+                  <p>
+                    <Badge s={some(d.deposit.balance) ? ['Not paid yet', 'warn'] : ['Paid', 'good']} />{' '}
+                    <Link to={`/invoices/${d.deposit.id}`}>
+                      {d.deposit.number}, {money(d.deposit.total)}
+                    </Link>
+                  </p>
+                </section>
+              )}
               {d.invoice_id && (
                 <p>
                   <Link to={`/invoices/${d.invoice_id}`}>Open the invoice made from this quote</Link>
@@ -574,6 +614,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
       {open === 'mpesa' && d && <MpesaDialog d={d} onClose={() => setOpen('')} />}
       {open === 'void' && <VoidDialog what={t.one} path={`/documents/${id}/void`} onClose={() => setOpen('')} />}
       {open === 'email' && <EmailDialog id={id!} onClose={() => setOpen('')} />}
+      {open === 'deposit' && d && <DepositDialog id={id!} percent={d.deposit_percent} onClose={() => setOpen('')} />}
       {open === 'convert' && <ConvertDialog id={id!} order={kind === 'order'} onClose={() => setOpen('')} />}
       {undo && (
         <VoidDialog

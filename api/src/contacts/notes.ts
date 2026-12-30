@@ -38,6 +38,7 @@ export class NotesController {
       const read = async (sql: string) => (await tx.query(sql, [id])).rows;
       return {
         ...c,
+        link: (await read('SELECT created_at, seen_at FROM contact_links WHERE contact_id = $1'))[0] ?? null,
         people: await read('SELECT id, name, job, phone, email FROM contact_people WHERE contact_id = $1 ORDER BY lower(name)'),
         notes: await read(
           `SELECT n.id, n.body, n.follow_up, n.done_at, n.created_at, u.name AS person FROM contact_notes n JOIN users u ON u.id = n.created_by

@@ -13,7 +13,7 @@ import { Invitation, Me, signOut } from './session';
 /** What most people open every day. The rest sits below a line. */
 const DAILY = ['Home', 'Till', 'Sales', 'Purchases', 'Banking'];
 /** The frame around every page: the menu, search, the assistant and the business switcher. */
-export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: (id: string) => void; add: () => void }) {
+export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: (id: string, to?: string) => void; add: () => void }) {
   const loc = useLocation(),
     sections = sectionsFor(org),
     here = findSection(sections, loc.pathname);
@@ -191,7 +191,7 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
             )}
             <TabsContext.Provider value={tabBar}>
               <Crash at={loc.pathname}>
-                <AppRoutes me={me} />
+                <AppRoutes me={me} choose={choose} />
               </Crash>
             </TabsContext.Provider>
           </main>

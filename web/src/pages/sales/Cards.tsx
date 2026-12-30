@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Dialog, Empty, Load, Money, Page, Paged, Pager, Problem, Select, useCanEdit } from '../../components/ui';
 import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
+import { AllocateDialog } from './document-dialogs';
 import { api, date, money, useGet, useSend } from '../../lib/api';
 
 export function CardPayments() {
@@ -80,51 +81,18 @@ export function CardPayments() {
         )}
       </Load>
       <Recorded />
-      {picked && <Allocate r={picked} onClose={() => setPicked(null)} />}
+      {picked && (
+        <AllocateDialog
+          r={picked}
+          from={picked.contact ?? picked.invoice}
+          path={`/cards/${picked.id}/allocate`}
+          none="No unpaid invoice is large enough. If the invoice was paid another way, refund this on Paystack and dismiss it."
+          onClose={() => setPicked(null)}
+        />
+      )}
     </Page>
   );
 }
-function Allocate({ r, onClose }: { r: any; onClose: () => void }) {
-  const q = useGet('/documents?kind=invoice&status=open&size=500'),
-    [id, setId] = useState('');
-  const send = useSend(() => api('POST', `/cards/${r.id}/allocate`, { documentId: id }), onClose);
-  return (
-    <Dialog title={`${money(r.amount)} from ${r.contact}`} onClose={onClose}>
-      <Load q={q}>
-        {(d) => {
-          const fit = d.rows.filter((x: any) => Number(x.balance) >= Number(r.amount));
-          return (
-            <form
-              onSubmit={(e) => {
-                e.preventDefault();
-                send.mutate(undefined);
-              }}
-            >
-              {fit.length === 0 ? (
-                <p>No unpaid invoice is large enough. If the invoice was paid another way, refund this on Paystack and dismiss it.</p>
-              ) : (
-                <Select
-                  label="Invoice"
-                  value={id}
-                  set={setId}
-                  placeholder="Choose…"
-                  options={fit.map((x: any) => [x.id, `${x.number}, ${x.contact}, ${money(x.balance)} left`])}
-                />
-              )}
-              <Problem error={send.error} />
-              <div className="form-actions">
-                <button className="primary" disabled={!id || send.isPending}>
-                  Record payment
-                </button>
-              </div>
-            </form>
-          );
-        }}
-      </Load>
-    </Dialog>
-  );
-}
-
 /** Everything recorded so far, searched and sorted by the server. */
 function Recorded() {
   const list = useList('date', 'desc', ['show']),

@@ -142,7 +142,8 @@ export function Privacy() {
         </li>
         <li>If your business pays for Hesabu, what was paid, when, the M-Pesa code, and the phone number asked to pay.</li>
         <li>
-          If someone sends you a link to a quote or invoice: when it was first opened, and the name and message you give with an answer.
+          If someone sends you a link to a quote, an invoice or a page with all of them: when it was first opened, and the name and message
+          you give with an answer.
         </li>
       </ul>
       <h2>What is not done</h2>
@@ -158,7 +159,10 @@ export function Privacy() {
       <p>Only the services a business turns on, and only what each one needs:</p>
       <ul>
         <li>Safaricom, to ask for and confirm M-Pesa payments: the phone number and amount.</li>
-        <li>Paystack, if you pay an invoice by card: your email, the amount, and the card details you type on its own page.</li>
+        <li>
+          Paystack, if you pay an invoice or a Hesabu subscription by card: your email, the amount, and the card details you type on its own
+          page.
+        </li>
         <li>KRA, for eTIMS invoices: the invoice, with the buyer's name and PIN.</li>
         <li>An email provider, for the messages a business sends, and Africa's Talking for text messages.</li>
         <li>Cloudinary, for the logo of a business.</li>

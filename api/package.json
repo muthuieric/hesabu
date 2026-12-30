@@ -8,7 +8,7 @@
     "start": "node dist/main.js",
     "migrate": "npm run build && node dist/db/migrate.js",
     "seed": "npm run build && node dist/db/seed.js",
-    "test": "npm run build && node --test --test-concurrency=1 test/app.test.mts test/phase2.test.mts test/phase3.test.mts test/phase4.test.mts test/phase5.test.mts test/phase6.test.mts test/phase7.test.mts test/phase8.test.mts test/phase9.test.mts test/phase10.test.mts test/phase11.test.mts test/phase12.test.mts test/phase13.test.mts test/phase14.test.mts test/phase15.test.mts test/phase16.test.mts test/audit.test.mts test/attack.test.mts",
+    "test": "npm run build && node --test --test-concurrency=1 test/app.test.mts test/phase2.test.mts test/phase3.test.mts test/phase4.test.mts test/phase5.test.mts test/phase6.test.mts test/phase7.test.mts test/phase8.test.mts test/phase9.test.mts test/phase10.test.mts test/phase11.test.mts test/phase12.test.mts test/phase13.test.mts test/phase14.test.mts test/phase15.test.mts test/phase16.test.mts test/phase17.test.mts test/phase18.test.mts test/phase19.test.mts test/audit.test.mts test/attack.test.mts",
     "reset-password": "node dist/auth/reset-cli.js",
     "turn-off-mfa": "node dist/auth/mfa-off-cli.js",
     "invite": "node dist/auth/invite-cli.js"

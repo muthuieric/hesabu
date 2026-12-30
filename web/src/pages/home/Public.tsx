@@ -118,9 +118,10 @@ const FEATURES: [string, string, string, string[]][] = [
     'Get invoices out, and get paid.',
     [
       'Invoices, quotes and credit notes',
-      'Private links where customers accept a quote or see what they owe',
+      'Private links where customers accept a quote and pay the deposit',
+      'One page for each customer: every invoice, what they owe, and a button to pay',
       'Notes and follow-ups for each customer',
-      'Invoices that repeat, and reminders for late payers',
+      'Invoices, bills and expenses that repeat, and reminders for late payers',
       'A till for the counter',
     ],
   ],

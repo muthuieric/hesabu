@@ -25,11 +25,13 @@ import { CacheInterceptor } from './common/cache';
 import { ErrorFilter, Public } from './common/http';
 import { AddressGuard, Limits } from './common/limits';
 import { ContactsController } from './contacts/contacts';
+import { AccountLinkController, AccountLinks, AccountPageController } from './contacts/account';
 import { NotesController } from './contacts/notes';
 import { StatementController } from './contacts/statement';
 import { Credits, CreditsController } from './credits/credits';
 import { Db } from './db/db.service';
 import { Documents, DocumentsController } from './documents/documents';
+import { Settle } from './documents/settle';
 import { Links, LinksController, SharedController } from './documents/links';
 import { env } from './env';
 import { Etims, EtimsController } from './etims/etims';
@@ -52,6 +54,7 @@ import { ReturnsController } from './payroll/returns';
 import { ProjectsController } from './projects/projects';
 import { TimeController } from './projects/time';
 import { Recurring, RecurringController } from './recurring/recurring';
+import { ClientsController } from './reports/clients';
 import { ReportsController } from './reports/reports';
 import { TaxLinesController } from './reports/tax-lines';
 import { SearchController } from './search/search';
@@ -104,6 +107,8 @@ const AREAS: Record<string, { controllers: Type[]; providers: Type[] }> = {
       ContactsController,
       StatementController,
       NotesController,
+      AccountLinkController,
+      AccountPageController,
       PaymentsController,
       CreditsController,
       RecurringController,
@@ -111,7 +116,7 @@ const AREAS: Record<string, { controllers: Type[]; providers: Type[] }> = {
       RemindersController,
       TillController,
     ],
-    providers: [Documents, Links, Payments, Credits, Recurring, Mail, Reminders, Tills],
+    providers: [Documents, Settle, Links, AccountLinks, Payments, Credits, Recurring, Mail, Reminders, Tills],
   },
   costs: { controllers: [ExpensesController, ItemsController, ProjectsController, TimeController], providers: [Expenses, Stock] },
   books: {
@@ -122,9 +127,22 @@ const AREAS: Record<string, { controllers: Type[]; providers: Type[] }> = {
     controllers: [LoansController, PayrollController, ReturnsController, LeaveController, MineController],
     providers: [Payroll, Loans],
   },
-  reports: { controllers: [ReportsController, TaxLinesController, TaxesController, CalendarController], providers: [Taxes, Calendar] },
+  reports: {
+    controllers: [ReportsController, ClientsController, TaxLinesController, TaxesController, CalendarController],
+    providers: [Taxes, Calendar],
+  },
   connections: {
-    controllers: [SubscriptionPayController, MpesaController, MpesaHooks, CardsController, CardHooks, EtimsController, EtimsPurchasesController, AiController, AssistantController],
+    controllers: [
+      SubscriptionPayController,
+      MpesaController,
+      MpesaHooks,
+      CardsController,
+      CardHooks,
+      EtimsController,
+      EtimsPurchasesController,
+      AiController,
+      AssistantController,
+    ],
     providers: [SubscriptionPay, Mpesa, Cards, Etims, Ai, Assistant],
   },
 };

@@ -30,6 +30,7 @@ import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { env } from '../env';
 import { Expenses } from '../expenses/expenses';
 import { Ledger } from '../ledger/ledger';
+import { Settle, Target, zTarget } from '../documents/settle';
 import { Payments } from '../payments/payments';
 import { checkKey, openPayment, outcome, Outcome } from './paystack';
 
@@ -46,6 +47,7 @@ const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 /** An unfinished payment page is offered again for this long, so pressing Pay twice does not open two payments. */
 const REUSE = 12 * 3_600_000;
+const ids = (t: Target) => ('contactId' in t ? [null, t.contactId] : [t.documentId, null]);
 const GIVE_UP = 3 * 86_400_000;
 
 @Injectable()
@@ -56,6 +58,7 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly db: Db,
     private readonly payments: Payments,
     private readonly expenses: Expenses,
+    private readonly settle: Settle,
   ) {}
   onApplicationBootstrap() {
     this.timer = every(30, 'Cards', () => this.checkPending());
@@ -63,58 +66,46 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
   onModuleDestroy() {
     clearInterval(this.timer);
   }
-  private async settings(tx: Tx) {
+  async settings(tx: Tx) {
     const s = (await tx.query('SELECT * FROM card_settings')).rows[0];
     return s ? { ...s, key: open(s.secret_key) as string } : null;
   }
 
-  /** What a customer can pay by card now, or null. Also whether a card payment came in that the business has not recorded yet. */
-  async payable(tx: Tx, d: any): Promise<{ card: { amount: string; test: boolean } | null; received: string | null }> {
-    if (d.kind !== 'invoice') return { card: null, received: null };
-    const got = (
-      await tx.query(
-        `SELECT amount FROM card_payments WHERE document_id = $1 AND status = 'paid' AND is_live AND payment_id IS NULL AND NOT is_dismissed LIMIT 1`,
-        [d.id],
-      )
-    ).rows[0];
-    if (got) return { card: null, received: got.amount };
+  /** What a customer can pay by card now, or null. */
+  async payable(tx: Tx, t: Target): Promise<{ amount: string; test: boolean } | null> {
     const s = (await tx.query('SELECT is_live FROM card_settings WHERE is_on')).rows[0];
-    const can =
-      s &&
-      env.publicUrl &&
-      d.status === 'posted' &&
-      d.currency === 'KES' &&
-      dec(d.balance).greaterThan(0) &&
-      (await tx.query('SELECT currency FROM organizations WHERE id = current_org()')).rows[0].currency === 'KES';
-    return { card: can ? { amount: str(dec(d.balance)), test: !s.is_live } : null, received: null };
+    if (!s || !env.publicUrl || (await this.settle.received(tx, t))) return null;
+    if ((await tx.query('SELECT currency FROM organizations WHERE id = current_org()')).rows[0].currency !== 'KES') return null;
+    const due = await this.settle.due(tx, t);
+    return due?.currency === 'KES' ? { amount: due.amount, test: !s.is_live } : null;
   }
 
-  /** Sends a customer to Paystack's page. The amount is always what is left on the invoice. */
-  async start(ctx: Ctx, documentId: string, email: string): Promise<{ url: string } | { paid: true }> {
+  /** Sends a customer to Paystack's page. The amount is always what is left to pay. */
+  async start(ctx: Ctx, t: Target, email: string): Promise<{ url: string } | { paid: true }> {
     // Finding out about the last try first means someone who already paid is never asked to pay again.
     const last = (
       await this.db.run({ ...ctx, readOnly: true }, (tx) =>
-        tx.query(`SELECT id FROM card_payments WHERE document_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, [
-          documentId,
-        ]),
+        tx.query(
+          `SELECT id FROM card_payments WHERE (document_id = $1 OR contact_id = $2) AND status = 'pending' ORDER BY created_at DESC LIMIT 1`,
+          ids(t),
+        ),
       )
     ).rows[0];
     if (last && (await this.check(ctx, last.id)).status === 'paid') return { paid: true };
 
     const job = await this.db.run(ctx, async (tx) => {
-      const d = (
-        await tx.query(
-          'SELECT id, kind, number, status, currency, total - amount_paid AS balance FROM documents WHERE id = $1 FOR UPDATE',
-          [documentId],
-        )
-      ).rows[0];
+      const [document, contact] = ids(t);
+      await tx.query(document ? 'SELECT 1 FROM documents WHERE id = $1 FOR UPDATE' : 'SELECT 1 FROM contacts WHERE id = $1 FOR UPDATE', [
+        document ?? contact,
+      ]);
       const s = await this.settings(tx),
-        { card } = await this.payable(tx, d);
+        card = await this.payable(tx, t);
       if (!s || !card) throw new BadRequestException('This cannot be paid by card here. Use the payment details on it.');
       const p = (
-        await tx.query(`SELECT * FROM card_payments WHERE document_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1`, [
-          documentId,
-        ])
+        await tx.query(
+          `SELECT * FROM card_payments WHERE (document_id = $1 OR contact_id = $2) AND status = 'pending' ORDER BY created_at DESC LIMIT 1`,
+          [document, contact],
+        )
       ).rows[0];
       const age = p && Date.now() - new Date(p.created_at).getTime();
       if (p && !p.url && age < 30_000) throw new ConflictException('The payment page is opening. Try again in a moment.');
@@ -127,8 +118,8 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
       )
         return { url: p.url as string };
       const { rows } = await tx.query(
-        'INSERT INTO card_payments (org_id, document_id, is_live, amount) VALUES ($1,$2,$3,$4) RETURNING id',
-        [ctx.orgId, documentId, s.is_live, card.amount],
+        'INSERT INTO card_payments (org_id, document_id, contact_id, is_live, amount) VALUES ($1,$2,$3,$4,$5) RETURNING id',
+        [ctx.orgId, document, contact, s.is_live, card.amount],
       );
       return { id: rows[0].id as string, key: s.key, amount: card.amount };
     });
@@ -138,8 +129,8 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
         email,
         cents: dec(job.amount!).times(100).toNumber(),
         reference: job.id!,
-        // The invoice's secret is not in this address, so Paystack never sees it. The browser remembers it.
-        back: `${env.publicUrl}/view`,
+        // The secret of the link is not in this address, so Paystack never sees it. The browser remembers it.
+        back: `${env.publicUrl}/${'contactId' in t ? 'account' : 'view'}`,
       });
       await this.db.run(ctx, (tx) => tx.query('UPDATE card_payments SET url = $2 WHERE id = $1', [job.id, url]));
       return { url };
@@ -155,12 +146,12 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Finds out from Paystack how a payment ended, and records it if it was paid. Nothing a browser or a message says is believed. */
-  async check(who: Ctx, id: string, documentId?: string): Promise<{ status: string; detail: string | null; test: boolean }> {
+  async check(who: Ctx, id: string, t?: Target): Promise<{ status: string; detail: string | null; test: boolean }> {
     const { p, s } = await this.db.run({ ...who, readOnly: true }, async (tx) => ({
       p: (await tx.query('SELECT * FROM card_payments WHERE id = $1', [id])).rows[0],
       s: await this.settings(tx),
     }));
-    if (!p || !s || (documentId && p.document_id !== documentId)) throw new NotFoundException('Not found.');
+    if (!p || !s || (t && ids(t).some((x, i) => x !== [p.document_id, p.contact_id][i]))) throw new NotFoundException('Not found.');
     const say = (x: any) => ({ status: x.status as string, detail: x.detail as string | null, test: !p.is_live });
     if (p.status === 'paid') return say(p);
     const o = await outcome(s.key, id);
@@ -196,7 +187,7 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
     if (!p.is_live) return p;
     await tx.query('SAVEPOINT record');
     try {
-      await this.record(tx, ctx, p, p.document_id);
+      await this.record(tx, ctx, p, p.document_id ? { documentId: p.document_id } : { contactId: p.contact_id });
       await tx.query('RELEASE SAVEPOINT record');
     } catch (e: any) {
       // Such as an invoice paid another way meanwhile, or closed books. The money did arrive, so a person decides.
@@ -207,29 +198,26 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
     return p;
   }
 
-  /** The full amount settles the invoice, and Paystack's fee is an expense. Both go through the account where Paystack holds the money. */
-  async record(tx: Tx, ctx: Ctx, p: any, documentId: string) {
-    const d = (
-      await tx.query(`SELECT contact_id, number FROM documents WHERE id = $1 AND kind = 'invoice' AND currency = 'KES'`, [documentId])
-    ).rows[0];
-    if (!d) throw new BadRequestException('Choose an invoice in Kenyan shillings.');
+  /** The full amount settles what was paid for, and Paystack's fee is an expense. Both go through the account where Paystack holds the money. */
+  async record(tx: Tx, ctx: Ctx, p: any, t: Target) {
+    const { contactId, label, allocations } = await this.settle.allocate(tx, ctx, t, p.paid_on, p.amount);
     const s = (await tx.query('SELECT account_id, fee_account_id FROM card_settings')).rows[0];
     const pay = await this.payments.create(tx, ctx, {
       kind: 'received',
-      contactId: d.contact_id,
+      contactId,
       date: p.paid_on,
       accountId: s.account_id,
       method: 'card',
       reference: p.id,
       wht: '0',
       vatWithheld: '0',
-      allocations: [{ documentId, amount: p.amount }],
+      allocations,
     });
     const fee = dec(p.fee).greaterThan(0)
       ? await this.expenses.create(tx, ctx, {
           date: p.paid_on,
           payee: 'Paystack',
-          description: `Card fee on ${d.number}`,
+          description: `Card fee on ${label}`.slice(0, 200),
           reference: p.id,
           paidFromId: s.account_id,
           accountId: s.fee_account_id,
@@ -266,6 +254,11 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
     return r ? { userId: r.user_id, orgId: r.org_id, role: 'accountant' } : null;
   }
 }
+
+/** One payment is for an invoice, a quote's deposit or a whole account. Subscription money has no customer. */
+const FROM =
+  'FROM card_payments p LEFT JOIN documents d ON d.id = p.document_id LEFT JOIN contacts c ON c.id = coalesce(d.contact_id, p.contact_id)';
+const FOR = `coalesce(d.number, p.about, 'Everything owed')`;
 
 @Needs('sales')
 @Controller('cards')
@@ -353,12 +346,11 @@ export class CardsController {
 
   @Get()
   list(@Org() ctx: Ctx) {
-    const from = 'FROM card_payments p JOIN documents d ON d.id = p.document_id JOIN contacts c ON c.id = d.contact_id';
-    const cols = 'p.id, p.paid_on, p.amount, p.fee, p.detail, p.is_live, d.number AS invoice, c.name AS contact';
+    const cols = `p.id, p.paid_on, p.amount, p.fee, p.detail, p.is_live, ${FOR} AS invoice, c.id AS contact_id, c.name AS contact`;
     return this.db.run(ctx, async (tx) => ({
       waiting: (
         await tx.query(
-          `SELECT ${cols} ${from} WHERE p.status = 'paid' AND p.is_live AND p.payment_id IS NULL AND NOT p.is_dismissed ORDER BY p.paid_on, p.created_at LIMIT 1000`,
+          `SELECT ${cols} ${FROM} WHERE p.status = 'paid' AND p.is_live AND p.payment_id IS NULL AND NOT p.is_dismissed ORDER BY p.paid_on, p.created_at LIMIT 1000`,
         )
       ).rows,
     }));
@@ -373,21 +365,17 @@ export class CardsController {
         .add('(p.payment_id IS NOT NULL OR NOT p.is_live)')
         .search(q.q, ['d.number', 'y.number', 'c.name'], 'p.amount')
         .dates('p.paid_on', q.from, q.to);
-    const from = `FROM card_payments p JOIN documents d ON d.id = p.document_id JOIN contacts c ON c.id = d.contact_id LEFT JOIN payments y ON y.id = p.payment_id ${where}`;
+    const from = `${FROM} LEFT JOIN payments y ON y.id = p.payment_id ${where}`;
     return this.db.run(ctx, async (tx) => {
       const rows = await tx.query(
-        `SELECT p.id, p.paid_on, p.amount, p.fee, p.is_live, d.number AS invoice, c.name AS contact, y.number, y.status ${from} ${orderBy(SORT, q, 'p.paid_on DESC, p.created_at DESC', 'p.created_at DESC, p.id')} LIMIT ${p.limit} OFFSET ${p.offset}`,
+        `SELECT p.id, p.paid_on, p.amount, p.fee, p.is_live, ${FOR} AS invoice, c.name AS contact, y.number, y.status ${from} ${orderBy(SORT, q, 'p.paid_on DESC, p.created_at DESC', 'p.created_at DESC, p.id')} LIMIT ${p.limit} OFFSET ${p.offset}`,
         where.args,
       );
       return p.result(rows.rows, (await tx.query(`SELECT count(*)::int AS n ${from}`, where.args)).rows[0].n);
     });
   }
   @Post(':id/allocate')
-  allocate(
-    @Org() ctx: Ctx,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new Zod(z.object({ documentId: zId }))) b: { documentId: string },
-  ) {
+  allocate(@Org() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body(new Zod(zTarget)) b: Target) {
     // The fee is an expense, which a salesperson may not add by themselves. It belongs to this payment, so it is recorded with it.
     return this.db.run({ ...ctx, role: 'accountant', can: undefined }, async (tx) => {
       const p = (
@@ -395,7 +383,7 @@ export class CardsController {
       ).rows[0];
       if (!p) throw new NotFoundException('Payment not found.');
       if (p.payment_id) throw new ConflictException('This is already recorded.');
-      return { number: (await this.cards.record(tx, ctx, p, b.documentId)).number };
+      return { number: (await this.cards.record(tx, ctx, p, b)).number };
     });
   }
   @Post(':id/dismiss')

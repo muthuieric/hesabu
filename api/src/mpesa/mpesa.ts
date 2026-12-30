@@ -18,7 +18,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { Needs } from '../common/access';
 import { Org, OwnerOnly, Public, Zod, zId, zOptional, zText } from '../common/http';
@@ -29,6 +29,7 @@ import { open, seal } from '../common/secrets';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { env } from '../env';
 import { Ledger } from '../ledger/ledger';
+import { Settle, Target, zTarget } from '../documents/settle';
 import { Payments } from '../payments/payments';
 import { DarajaConfig, hookBase, promptResult, pushPrompt, registerUrls } from './daraja';
 
@@ -77,6 +78,7 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
   constructor(
     private readonly db: Db,
     private readonly payments: Payments,
+    private readonly settle: Settle,
   ) {}
   onApplicationBootstrap() {
     this.timer = every(30, 'M-Pesa', () => this.checkPending());
@@ -101,41 +103,47 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Sends a prompt to the customer's phone. */
-  async ask(ctx: Ctx, b: z.infer<typeof Ask>) {
+  async ask(ctx: Ctx, b: { for: Target; phone: string; amount: string }) {
     if (!env.publicUrl) throw new BadRequestException('Add PUBLIC_URL to api/.env first, so Safaricom can answer.');
     const phone = phoneNumber(b.phone);
     const { id, cfg, number } = await this.db.run(ctx, async (tx) => {
       const cfg = await this.config(tx);
-      const d = (
-        await tx.query(
-          `SELECT number, total - amount_paid AS balance FROM documents WHERE id = $1 AND kind = 'invoice' AND status = 'posted' AND currency = 'KES' FOR UPDATE`,
-          [b.documentId],
-        )
-      ).rows[0];
-      if (!d) throw new BadRequestException('Choose a posted invoice in Kenyan shillings.');
-      if (dec(d.balance).lessThan(b.amount)) throw new ConflictException(`${d.number} has only ${d.balance} left to pay.`);
+      const [document, contact] = 'contactId' in b.for ? [null, b.for.contactId] : [b.for.documentId, null];
+      await tx.query(document ? 'SELECT 1 FROM documents WHERE id = $1 FOR UPDATE' : 'SELECT 1 FROM contacts WHERE id = $1 FOR UPDATE', [
+        document ?? contact,
+      ]);
+      const due = await this.settle.due(tx, b.for);
+      if (due?.currency !== 'KES') throw new BadRequestException('Choose a posted invoice in Kenyan shillings that is not paid yet.');
+      if (dec(due.amount).lessThan(b.amount)) throw new ConflictException(`${due.number ?? 'This'} has only ${due.amount} left to pay.`);
       if (
         (
           await tx.query(
-            `SELECT 1 FROM mpesa_requests WHERE document_id = $1 AND status = 'pending' AND created_at > now() - interval '3 minutes'`,
-            [b.documentId],
+            `SELECT 1 FROM mpesa_requests WHERE (document_id = $1 OR contact_id = $2) AND status = 'pending' AND created_at > now() - interval '3 minutes'`,
+            [document, contact],
           )
         ).rowCount
       )
         throw new ConflictException("A prompt is already waiting on the customer's phone.");
-      const {
-        rows: [r],
-      } = await tx.query(
-        'INSERT INTO mpesa_requests (org_id, document_id, phone, amount, created_by) VALUES ($1,$2,$3,$4,$5) RETURNING id',
-        [ctx.orgId, b.documentId, phone, b.amount, ctx.userId],
+      const id = randomUUID(),
+        number = due.number ?? `ACC-${id.slice(0, 8).toUpperCase()}`;
+      await tx.query(
+        'INSERT INTO mpesa_requests (id, org_id, document_id, contact_id, reference, phone, amount, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)',
+        [id, ctx.orgId, document, contact, number, phone, b.amount, ctx.userId],
       );
-      return { id: r.id as string, cfg, number: d.number as string };
+      return { id, cfg, number };
     });
     try {
       const checkout = await pushPrompt(cfg.daraja, { phone, amount: Number(b.amount), reference: number, callback: `${cfg.hook}/push` });
       await this.db.run(ctx, async (tx) => {
         await tx.query('UPDATE mpesa_requests SET checkout_id = $2 WHERE id = $1', [id, checkout]);
-        await audit(tx, ctx, 'asked for payment of', 'invoice', b.documentId, { number });
+        await audit(
+          tx,
+          ctx,
+          'asked for payment of',
+          'contactId' in b.for ? 'customer' : 'invoice',
+          'contactId' in b.for ? b.for.contactId : b.for.documentId,
+          { number },
+        );
       });
     } catch (e: any) {
       await this.db.run(ctx, (tx) =>
@@ -178,7 +186,7 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
       await this.serial(tx, ctx);
       const q = (
         await tx.query(
-          'SELECT r.*, d.number FROM mpesa_requests r JOIN documents d ON d.id = r.document_id WHERE r.id = $1 FOR UPDATE OF r',
+          'SELECT r.*, coalesce(r.reference, d.number) AS number FROM mpesa_requests r LEFT JOIN documents d ON d.id = r.document_id WHERE r.id = $1 FOR UPDATE OF r',
           [id],
         )
       ).rows[0];
@@ -198,7 +206,8 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
         )
       ).rows[0];
       await tx.query(`UPDATE mpesa_requests SET status = 'paid', detail = NULL, receipt_id = $2 WHERE id = $1`, [id, rec.id]);
-      if (!rec.payment_id) await this.tryAllocate(tx, ctx, rec, q.document_id);
+      if (!rec.payment_id)
+        await this.tryAllocate(tx, ctx, rec, q.document_id ? { documentId: q.document_id } : { contactId: q.contact_id });
     });
   }
 
@@ -215,10 +224,10 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
     return tx.query('SELECT pg_advisory_xact_lock(7203302, hashtext($1))', [ctx.orgId]);
   }
 
-  private async tryAllocate(tx: Tx, ctx: Ctx, rec: any, documentId: string) {
+  private async tryAllocate(tx: Tx, ctx: Ctx, rec: any, to: Target) {
     await tx.query('SAVEPOINT allocate');
     try {
-      await this.allocate(tx, ctx, rec, documentId);
+      await this.allocate(tx, ctx, rec, to);
       await tx.query('RELEASE SAVEPOINT allocate');
     } catch (e: any) {
       if (!(e instanceof HttpException) && !String(e?.code).startsWith('HB')) throw e;
@@ -226,21 +235,19 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
       await tx.query('UPDATE mpesa_receipts SET note = $2 WHERE id = $1', [rec.id, String(e.message).slice(0, 300)]);
     }
   }
-  async allocate(tx: Tx, ctx: Ctx, rec: any, documentId: string) {
-    const d = (await tx.query(`SELECT id, contact_id FROM documents WHERE id = $1 AND kind = 'invoice' AND currency = 'KES'`, [documentId]))
-      .rows[0];
-    if (!d) throw new BadRequestException('Choose an invoice in Kenyan shillings.');
+  async allocate(tx: Tx, ctx: Ctx, rec: any, to: Target) {
+    const { contactId, allocations } = await this.settle.allocate(tx, ctx, to, rec.received_on, rec.amount);
     const s = (await tx.query('SELECT account_id FROM mpesa_settings')).rows[0];
     const p = await this.payments.create(tx, ctx, {
       kind: 'received',
-      contactId: d.contact_id,
+      contactId,
       date: rec.received_on,
       accountId: s.account_id,
       method: 'mpesa',
       reference: rec.trans_id.startsWith('PENDING-') ? null : rec.trans_id,
       wht: '0',
       vatWithheld: '0',
-      allocations: [{ documentId, amount: rec.amount }],
+      allocations,
     });
     await tx.query('UPDATE mpesa_receipts SET payment_id = $2, note = NULL WHERE id = $1', [rec.id, p.id]);
     return p;
@@ -329,7 +336,7 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
             `INV-${n.padStart(5, '0')}`,
           ])
         ).rows[0];
-      if (d) await this.tryAllocate(tx, ctx, rec, d.id);
+      if (d) await this.tryAllocate(tx, ctx, rec, { documentId: d.id });
     });
   }
 }
@@ -406,7 +413,7 @@ export class MpesaController {
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   @Post('requests')
   ask(@Org() ctx: Ctx, @Body(new Zod(Ask)) b: z.infer<typeof Ask>) {
-    return this.mpesa.ask(ctx, b);
+    return this.mpesa.ask(ctx, { for: { documentId: b.documentId }, phone: b.phone, amount: b.amount });
   }
   @HttpCode(200)
   @Post('requests/:id/check')
@@ -425,7 +432,9 @@ export class MpesaController {
     return this.db.run(ctx, async (tx) => ({
       waiting: (
         await tx.query(
-          'SELECT id, trans_id, received_on, amount, reference, payer, note FROM mpesa_receipts WHERE payment_id IS NULL AND NOT is_dismissed ORDER BY received_on, created_at LIMIT 1000',
+          `SELECT m.id, m.trans_id, m.received_on, m.amount, m.reference, m.payer, m.note, c.id AS contact_id, c.name AS contact FROM mpesa_receipts m
+           LEFT JOIN mpesa_requests r ON r.receipt_id = m.id LEFT JOIN documents d ON d.id = r.document_id LEFT JOIN contacts c ON c.id = coalesce(r.contact_id, d.contact_id)
+           WHERE m.payment_id IS NULL AND NOT m.is_dismissed ORDER BY m.received_on, m.created_at LIMIT 1000`,
         )
       ).rows,
     }));
@@ -448,16 +457,12 @@ export class MpesaController {
     });
   }
   @Post('receipts/:id/allocate')
-  allocate(
-    @Org() ctx: Ctx,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new Zod(z.object({ documentId: zId }))) b: { documentId: string },
-  ) {
+  allocate(@Org() ctx: Ctx, @Param('id', ParseUUIDPipe) id: string, @Body(new Zod(zTarget)) b: Target) {
     return this.db.run(ctx, async (tx) => {
       const r = (await tx.query('SELECT * FROM mpesa_receipts WHERE id = $1 AND NOT is_dismissed FOR UPDATE', [id])).rows[0];
       if (!r) throw new NotFoundException('Receipt not found.');
       if (r.payment_id) throw new ConflictException('This is already recorded.');
-      const p = await this.mpesa.allocate(tx, ctx, r, b.documentId);
+      const p = await this.mpesa.allocate(tx, ctx, r, b);
       return { number: p.number };
     });
   }

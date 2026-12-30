@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import { writeFileSync } from 'node:fs';
 import { after, before, test } from 'node:test';
 import { inflateSync } from 'node:zlib';
@@ -136,14 +137,16 @@ test('only the operator invites new businesses', async () => {
   assert.deepEqual(await boss.ok('POST', '/operator/invites', { email: 'amina@test.local' }), { already: true });
 });
 test('the command line makes the first operator', async () => {
-  const say = (...a: string[]) => execFileSync('node', ['dist/auth/invite-cli.js', ...a], { env: process.env }).toString(),
-    t = token(say('first@test.local', '--operator').trim().split('\n').at(-1)!),
+  // Not the kind that blocks: on a busy computer the server's open connections would time out meanwhile.
+  const say = async (...a: string[]) =>
+      (await promisify(execFile)('node', ['dist/auth/invite-cli.js', ...a], { env: process.env })).stdout.toString(),
+    t = token((await say('first@test.local', '--operator')).trim().split('\n').at(-1)!),
     f = new Session();
   await f.ok('POST', '/auth/register', { name: 'First', password: 'a-long-password', token: t });
   const u = (await f.ok('GET', '/auth/me')).user;
   assert.equal(u.operator, true);
   assert.equal(u.mayCreate, true);
-  assert.match(say('amina@test.local'), /can now add a business/);
+  assert.match(await say('amina@test.local'), /can now add a business/);
   assert.equal((await run.appDb.query(`SELECT is_operator FROM users WHERE email = 'amina@test.local'`)).rows[0].is_operator, false);
 });
 test('someone who already has an account can accept, but only their own invitation', async () => {

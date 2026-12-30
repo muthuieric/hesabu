@@ -221,6 +221,8 @@ export interface OrgInfo {
   operator: boolean;
   mayCreate: boolean;
   canEmail: boolean;
+  /** Whether this person keeps the books of more than one business. */
+  looksAfter: boolean;
   can: Record<string, 'none' | 'view' | 'edit'>;
   role_name: string;
   require_mfa: boolean;

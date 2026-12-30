@@ -7,12 +7,16 @@ import { Org, Zod, zDate, zId } from '../common/http';
 import { dec, Decimal, str, sum } from '../common/money';
 import { Ctx, Db } from '../db/db.service';
 import { cashFlow } from './cash-flow';
+import { salesBy } from './sales';
 import { agedDebt, balances, dashboard, profitAndLoss, section, vatTotals } from './figures';
 
 const AsOf = z.object({ asOf: zDate });
 const Range = z.object({ from: zDate, to: zDate }).refine((r) => r.from <= r.to, 'The start date must come first');
 const PnlRange = z
   .object({ from: zDate, to: zDate, projectId: zId.optional(), locationId: z.union([zId, z.literal('main')]).optional() })
+  .refine((r) => r.from <= r.to, 'The start date must come first');
+const Sales = z
+  .object({ from: zDate, to: zDate, by: z.enum(['product', 'customer']), locationId: z.union([zId, z.literal('main')]).optional() })
   .refine((r) => r.from <= r.to, 'The start date must come first');
 const Aged = AsOf.extend({ side: z.enum(['receivable', 'payable']) });
 @Needs('reports')
@@ -44,6 +48,12 @@ export class ReportsController {
   @Get('profit-and-loss')
   pnl(@Org() ctx: Ctx, @Query(new Zod(PnlRange)) q: z.infer<typeof PnlRange>) {
     return this.db.run(ctx, async (tx) => profitAndLoss(await balances(tx, q.from, q.to, q.projectId ?? null, q.locationId ?? null)));
+  }
+
+  /** What sold, or who bought. */
+  @Get('sales')
+  sales(@Org() ctx: Ctx, @Query(new Zod(Sales)) q: z.infer<typeof Sales>) {
+    return this.db.run(ctx, (tx) => salesBy(tx, q.by, q.from, q.to, q.locationId ?? null));
   }
 
   @Get('balance-sheet')

@@ -2,7 +2,8 @@ import { join } from 'node:path';
 import PDFDocument from 'pdfkit';
 import QRCode from 'qrcode';
 import { logoFile } from '../common/cloudinary';
-import { dec } from '../common/money';
+import { dec, money } from '../common/money';
+export { money };
 import { LABEL } from '../documents/documents';
 
 const FONTS = join(__dirname, '../../assets');
@@ -15,10 +16,6 @@ const L = 50,
   W = R - L,
   BOTTOM = 770;
 
-export const money = (v: string) =>
-  dec(v)
-    .toFixed(2)
-    .replace(/\B(?=(\d{3})+\.)/g, ',');
 /** Fits the logo in a box, and says how much room it took. A picture that cannot be read is left out. */
 export function drawLogo(pdf: PDFKit.PDFDocument, file: Buffer, x: number, y: number) {
   try {
@@ -143,6 +140,7 @@ export async function documentPdf(org: any, d: any): Promise<Buffer> {
   rule(y, 325, INK);
   rule(y + 2.5, 325, INK);
   y += 12;
+  if (d.deposit_total) total(`Deposit to start, ${d.deposit?.percent ?? d.deposit_percent}%`, d.deposit_total);
   if (d.kind === 'invoice' && d.status === 'posted' && !dec(d.amount_paid).isZero()) {
     total('Paid or credited', d.amount_paid);
     total('Left to pay', d.balance, 'b');

@@ -88,7 +88,9 @@ function Editor({
     [due, setDue] = useState<string>(old?.due_date ?? addDays(today(), 30));
   const [reference, setRef] = useState<string>(copied ? '' : (old?.reference ?? '')),
     [notes, setNotes] = useState<string>(old?.notes ?? '');
-  const [lines, setLines] = useState<Line[]>(() => (doc ? doc.lines.map(editLine) : [blankLine(accounts, rates)]));
+  const [lines, setLines] = useState<Line[]>(() =>
+    doc ? doc.lines.map(editLine) : [blankLine(BUYING.includes(kind) ? [] : accounts, rates)],
+  );
   const [projectId, setProject] = useState<string>(doc?.project_id ?? ''),
     [branch, setBranch] = useState<string>(doc?.location_id ?? ''),
     [currency, setCurrency] = useState<string>(doc?.currency ?? org.currency),
@@ -99,10 +101,11 @@ function Editor({
   const theirs = kind === 'bill' || kind === 'supplier_credit',
     [extra, setExtra] = useState(!!(projectId || branch || currency !== org.currency || (!theirs && reference))),
     [adding, setAdding] = useState(false);
+  const [deposit, setDeposit] = useState<string>(kind === 'quote' && old?.deposit_percent ? String(old.deposit_percent) : '');
   const sourceId = copied ? doc.id : (old?.source_id ?? null);
 
   // Closing the tab with something unsaved asks first.
-  const now = JSON.stringify([contactId, issue, due, reference, notes, lines.map(({ key: _, ...l }) => l)]),
+  const now = JSON.stringify([contactId, issue, due, reference, notes, deposit, lines.map(({ key: _, ...l }) => l)]),
     [first] = useState(now),
     unsaved = now !== first;
   useEffect(() => {
@@ -129,6 +132,7 @@ function Editor({
         locationId: branch || null,
         currency,
         fxRate: foreign ? fxRate.trim() : null,
+        depositPercent: kind === 'quote' && deposit ? Number(deposit) : null,
         lines: sendLines(lines),
       };
       if (foreign) keepRate(currency, fxRate.trim());
@@ -174,6 +178,17 @@ function Editor({
               set={setDue}
               required
               min={issue}
+            />
+          )}
+          {kind === 'quote' && (
+            <Text
+              label="Deposit, % (optional)"
+              type="number"
+              min={1}
+              max={90}
+              value={deposit}
+              set={setDeposit}
+              hint="They pay it when they accept."
             />
           )}
           {theirs && (

@@ -5,7 +5,8 @@ M-Pesa, KRA eTIMS, stock, projects, budgets, foreign currencies, a phone app and
 more of what a Kenyan company needs: a tax calendar, VAT return details, P9 forms, NSSF and SHA files, leave, LPOs, delivery notes and statements. It also adds an assistant,
 free encrypted backups and stronger security. Version 0.9 adds importing from other systems, a till, branches, batches and expiry dates, fixed assets,
 cash flow, approvals, payment reminders, staff loans, plans for charging your own customers, Swahili and access for other software. Version 0.10 adds
-links customers can open, billable hours, customer notes and follow-ups, a page for staff, and paying a subscription by M-Pesa.
+links customers can open, billable hours, customer notes and follow-ups, a page for staff, and paying a subscription by M-Pesa. Version 0.16 adds
+one page for each customer, deposits on quotes, paying a subscription by card, and one screen for all the businesses someone looks after. Version 0.17 adds sales by product and by customer, and bills and expenses that repeat.
 "Hesabu" is a working name. Check that a name is free before you launch with it.
 
 **Built with:** React, TypeScript and Vite; NestJS; PostgreSQL 16.
@@ -159,11 +160,44 @@ Checked on 29 December 2026. The filing dates are in `api/src/taxes/calendar.ts`
 An LPO never touches the books. It becomes one or more bills, so part deliveries work. A posted invoice prints as a delivery note without prices. Click a
 customer or supplier to see a statement, which comes from the ledger and downloads as a PDF.
 
+## Invoices, bills and expenses that repeat
+
+**Recurring** under Sales makes invoices, and **Recurring** under Purchases makes bills or expenses: every week, month, 3 months or year.
+A bill can be posted or kept as a draft to check. An expense is for money that leaves by itself, such as a standing order. It is recorded as paid on its date,
+so void it if the payment did not go through. Above the owner's approval limit it waits under Approvals, unless an owner was the last to save it.
+If one cannot be made, Home says so and the list says why.
+
+## Sales by product and by customer
+
+Under Reports. Both add up posted invoices before VAT, less credit notes, in your own currency, and download for Excel. A void counts on the day it was voided, and a deposit once the final
+invoice is posted, so the total is always part of the income in Profit and loss. Income that did not come from an invoice is shown below the table.
+Cost and profit appear only for products kept in stock. Lines without a product are grouped by income account, so choose a product on each line to see what sells.
+
 ## Links for customers
 
 **Share link** on a posted invoice, quote or credit note makes a private address for that one document. The customer needs no account. They can read it,
 download it, accept or decline a quote, and pay an invoice by M-Pesa if you have connected it. Turn the link off in the same place. The secret part of the
 link is stored encrypted. Links work outside your own computer once `PUBLIC_URL` is set, and M-Pesa needs that too.
+
+**Share their page**, on a customer, makes one link for everything: their open and paid invoices, their quotes, what they owe and a button to pay it all.
+The oldest invoices are settled first, and unused credit notes are taken off what is asked. One M-Pesa payment takes at most KES 250,000. Turning this link
+off also closes the single documents opened from it. Links you sent for single documents keep working.
+
+## Deposits on quotes
+
+Fill in **Deposit, %** on a quote (1 to 90). After accepting, the customer sees the deposit and can pay it by M-Pesa or card. When the money is confirmed,
+Hesabu makes a deposit invoice for that day, because VAT is due when a deposit is paid. The amount waits in the **Customer Deposits** account, as a
+liability. **Create invoice** on the quote then makes the invoice for the rest, and posting it moves the deposit into income. The two add up to the quote exactly
+before VAT. VAT is rounded on each invoice, so the totals can differ from the quote by a cent or two.
+
+For a deposit paid by bank or cash, choose More, **Create a deposit invoice**. If the job falls through, credit the deposit invoice and refund the
+credit note. Money that arrives when the deposit cannot be recorded waits under Payments, like any other. **Ask your accountant to confirm this treatment suits
+your business**, in particular if you pay turnover tax: the tax calendar counts a deposit as a sale only once the final invoice is posted.
+
+## All businesses
+
+Someone who can see the books of more than one business gets **All businesses** beside Home: every tax deadline of the next 30 days, what is late, and what
+each business needs. Each business is read with the rights that person has in it. One that requires two-step sign-in shows nothing until the person uses it.
 
 ## Projects and hours
 
@@ -264,7 +298,7 @@ see and download everything, but not add to it. If your own business in Hesabu h
 itself. Read `docs/data-protection.md` first.
 
 A plan can limit how many people a business has. To offer one monthly and yearly, add it twice with the same name. If your own business has a live M-Pesa paybill and
-`PUBLIC_URL` is set, owners can pay from the Subscription page with a prompt on their phone. **Tested only against a stand-in for Safaricom, not with live money.** Subscriptions cannot be paid by card yet.
+`PUBLIC_URL` is set, owners can pay from the Subscription page with a prompt on their phone. **Tested only against a stand-in for Safaricom, not with live money.**
 
 ## Terms and privacy
 
@@ -324,6 +358,10 @@ A payment is recorded only after Hesabu asks Paystack and Paystack confirms it. 
 **Paystack Balance** account. When Paystack pays out to your bank, record a transfer from that account. A payment that cannot be recorded by itself, such as for an invoice
 that was paid another way meanwhile, waits under Payments, Card payments. Only invoices in Kenyan shillings are covered. Refunds and chargebacks are not brought in: make
 the refund on Paystack, then void the payment in Hesabu. Voiding does not void the fee, which is a separate expense. **Tested only against a stand-in for Paystack, not with a real account.**
+
+**Paying for Hesabu by card.** If the business you chose under Settings, **Plans** has a live Paystack key, other businesses can pay their subscription by card. They
+are extended as soon as Paystack confirms it. The money shows under that business's Card payments, to set against an invoice of your own or dismiss.
+A test key never offers this, because test money would buy real months.
 
 ## KRA eTIMS
 
@@ -385,7 +423,7 @@ books with none of Hesabu's code, and compares every report with it to the cent.
 | `api/src/db/migrations/001_init.sql` | All tables, and the rules the database enforces |
 | `api/src/ledger/ledger.ts` | The only code that writes to the ledger |
 | `api/src/documents/documents.ts` | Invoices, bills, quotes, credit notes and purchase orders |
-| `api/src/credits`, `api/src/mail`, `api/src/recurring` | Using credits, PDF and email, recurring invoices |
+| `api/src/credits`, `api/src/mail`, `api/src/recurring` | Using credits, PDF and email, invoices, bills and expenses that repeat |
 | `api/src/banking/banking.ts` | Statement import, matching and reconciliation |
 | `api/src/payroll`, `api/src/taxes` | Payroll, withholding register, paying taxes |
 | `api/src/stock`, `api/src/projects`, `api/src/budgets` | Products and stock, projects, budgets |
@@ -411,6 +449,10 @@ books with none of Hesabu's code, and compares every report with it to the cent.
 | `api/src/billing`, `api/src/keys` | Plans and subscriptions, access keys |
 | `web/src/pages/till/offline.ts` | What a till keeps on its device |
 | `api/src/documents/links.ts`, `web/src/pages/home/Shared.tsx` | What a customer sees from a link |
+| `api/src/contacts/account.ts`, `web/src/pages/home/Account.tsx` | One customer's page with everything they owe |
+| `api/src/documents/deposits.ts`, `api/src/documents/settle.ts` | Deposits, and what a customer's payment settles |
+| `api/src/reports/sales.ts`, `web/src/pages/reports/Sales.tsx` | Sales by product and by customer |
+| `api/src/reports/clients.ts`, `web/src/pages/home/Businesses.tsx` | All businesses on one screen |
 | `api/src/projects/time.ts`, `api/src/contacts/notes.ts` | Hours, notes and follow-ups |
 | `api/src/payroll/mine.ts`, `api/src/billing/pay.ts` | A person's own payslips and leave, paying a subscription |
 | `docs` | KRA approval, data protection, using the API |
@@ -439,7 +481,7 @@ books with none of Hesabu's code, and compares every report with it to the cent.
 - Reports are on an accrual basis: income counts when invoiced, not when paid.
 - Using a credit note against an invoice moves no money, so it makes no ledger entry.
 - The "who owes you" and "who you owe" reports work for any past date and always equal the ledger.
-- Recurring invoices are created within 15 minutes of midnight, or when the server next starts.
+- Recurring invoices, bills and expenses are created within 15 minutes of midnight, or when the server next starts.
 - A voided item is cancelled on the date you choose, so a report for the original period does not change.
 
 ## Before real businesses use it

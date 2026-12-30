@@ -72,6 +72,15 @@ export const HELP: Help[] = [
     link: 'Quotes',
   },
   {
+    id: 'deposit',
+    title: 'Can I ask for a deposit?',
+    words: 'deposit downpayment advance upfront part percent before start work amana',
+    answer:
+      'Yes. On a quote, fill in Deposit, %. When the customer accepts from the link, the page asks for that part by M-Pesa or card, and a deposit invoice is made once the money arrives. If they pay by bank or cash, open the quote and choose More, Create a deposit invoice. The final invoice takes the deposit off.',
+    to: '/quotes',
+    link: 'Quotes',
+  },
+  {
     id: 'credit',
     title: 'How do I correct or refund an invoice?',
     words: 'credit note correct wrong mistake refund return cancel void invoice edit change',
@@ -256,6 +265,42 @@ export const HELP: Help[] = [
       'Open a posted invoice, quote or credit note and choose Share link. Copy the link or send it on WhatsApp. The customer needs no account and sees only that document. The same place turns the link off.',
     to: '/invoices',
     link: 'Invoices',
+  },
+  {
+    id: 'repeat-costs',
+    title: 'Can rent and other costs record themselves?',
+    words: 'repeat recurring rent internet standing order automatic every month regular themselves costs',
+    answer:
+      'Yes. Under Purchases, open Recurring and choose New recurring cost. Pick an expense if the money leaves on the day, or a bill if you pay later. It is then recorded on each date.',
+    to: '/recurring-costs',
+    link: 'Recurring costs',
+  },
+  {
+    id: 'best-sellers',
+    title: 'What sells best, and who buys the most?',
+    words: 'best selling sells seller product top popular buys most customers sales report',
+    answer:
+      'Open Reports, then Sales by product or Sales by customer, and choose the dates. For goods you keep in stock you also see the cost and the profit. Choose a product on each invoice line, or the sale is counted under No product chosen.',
+    to: '/reports?r=sales-by-product',
+    link: 'Sales by product',
+  },
+  {
+    id: 'account-page',
+    title: 'Can a customer see everything they owe in one place?',
+    words: 'account page everything owe all invoices one place balance portal customer',
+    answer:
+      'Yes. Open the customer and choose Share their page. It is one private link with every invoice and quote, what they owe, and a button to pay it all. It stays up to date, so you send it once.',
+    to: '/customers',
+    link: 'Customers',
+  },
+  {
+    id: 'many-businesses',
+    title: 'I look after several businesses. Can I see them together?',
+    words: 'accountant several many businesses clients together deadlines problems one screen',
+    answer:
+      'Yes. When you can see the books of more than one business, All businesses appears beside Home. It lists the tax deadlines of the next 30 days and what each business needs. Choose one to open it. Each owner invites you from Settings, People.',
+    to: '/businesses',
+    link: 'All businesses',
   },
   {
     id: 'hours',

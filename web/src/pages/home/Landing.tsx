@@ -165,7 +165,7 @@ const ALSO: [string, string][] = [
   ['Run more than one shop', 'Stock, sales and profit for each branch, and goods moved between them.'],
   ['Follow expiry dates', 'What expires first is sold first. Expired goods cannot be sold.'],
   ['Bring what you have', 'Lists from QuickBooks, Sage or Excel, checked row by row before they go in.'],
-  ['Work with your accountant', 'Their own sign-in, with only the parts you choose.'],
+  ['Work with your accountant', 'Their own sign-in, and all their clients on one screen.'],
   ['Use it in Kiswahili', 'Change the language from the menu, whenever you like.'],
 ];
 const RULES: [string, string][] = [

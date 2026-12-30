@@ -22,6 +22,7 @@ export const STARTER_ACCOUNTS: [string, string, string, string, string?][] = [
   ['2270', 'Net Wages Payable', 'liability', 'current', 'wages'],
   ['2300', 'Withholding Tax Payable', 'liability', 'current', 'wht_payable'],
   ['2310', 'Withheld VAT Payable', 'liability', 'current', 'vat_wh_payable'],
+  ['2400', 'Customer Deposits', 'liability', 'current', 'customer_deposits'],
   ['2500', 'Loans', 'liability', 'long-term'],
   ['3000', "Owner's Capital", 'equity', 'equity'],
   ['3100', "Owner's Drawings", 'equity', 'equity'],

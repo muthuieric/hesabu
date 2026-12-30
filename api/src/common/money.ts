@@ -19,3 +19,8 @@ export function splitInclusive(total: string, ratePercent: string) {
   const net = round2(dec(total).div(dec(ratePercent).div(100).plus(1)));
   return { net, tax: dec(total).minus(net) };
 }
+/** With commas, for people to read. Never for sums. */
+export const money = (v: string) =>
+  dec(v)
+    .toFixed(2)
+    .replace(/\B(?=(\d{3})+\.)/g, ',');

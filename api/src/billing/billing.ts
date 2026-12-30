@@ -64,13 +64,14 @@ export class BillingController {
         maxPeople: s.is_trial ? null : s.max_people,
         /** Whether pressing Pay can send an M-Pesa prompt, or the money has to be sent by hand. */
         canPay: ctx.role === 'owner' && !!env.publicUrl && !!(await tx.query('SELECT 1 FROM billing_receiver()')).rowCount,
+        canPayByCard: ctx.role === 'owner' && !!env.publicUrl && !!(await tx.query('SELECT 1 FROM billing_card_receiver()')).rowCount,
         plans: (await tx.query('SELECT id, name, about, price, months, max_people FROM plans WHERE is_active ORDER BY months, price')).rows,
         prompts:
           ctx.role === 'owner'
             ? (
                 await tx.query(
-                  `SELECT s.id, p.name AS plan, s.amount, s.status, s.detail, s.created_at FROM subscription_prompts s JOIN plans p ON p.id = s.plan_id
-                   WHERE s.status <> 'paid' AND s.created_at > now() - interval '30 days' ORDER BY s.created_at DESC LIMIT 10`,
+                  `SELECT s.id, p.name AS plan, s.method, s.amount, s.status, s.detail, s.created_at FROM subscription_prompts s JOIN plans p ON p.id = s.plan_id
+                   WHERE s.status <> 'paid' AND (s.method = 'mpesa' OR s.status = 'failed') AND s.created_at > now() - interval '30 days' ORDER BY s.created_at DESC LIMIT 10`,
                 )
               ).rows
             : [],

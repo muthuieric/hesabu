@@ -31,14 +31,15 @@ import { env } from '../env';
 import { documentPdf } from '../mail/pdf';
 import { Mpesa } from '../mpesa/mpesa';
 import { Documents } from './documents';
+import { Settle, Target } from './settle';
 
 const Answer = z.object({ answer: z.enum(['accepted', 'declined']), name: zName(100), note: zOptional(500) });
-const Pay = z.object({ phone: zText(20) });
-const CardPay = z.object({ email: z.string().trim().max(200).pipe(z.email('Enter an email address, for the receipt')) });
-const CardCheck = z.object({ reference: zId });
+export const Pay = z.object({ phone: zText(20) });
+export const CardPay = z.object({ email: z.string().trim().max(200).pipe(z.email('Enter an email address, for the receipt')) });
+export const CardCheck = z.object({ reference: zId });
 const MOST = 250_000; // the most M-Pesa takes in one payment
-const hash = (t: string) => createHash('sha256').update(t).digest('hex');
-const SHARED = ['invoice', 'quote', 'credit_note'];
+export const hash = (t: string) => createHash('sha256').update(t).digest('hex');
+export const SHARED = ['invoice', 'quote', 'credit_note'];
 
 /** A private link lets a customer see one document, answer a quote or pay an invoice, without an account. */
 @Injectable()
@@ -47,10 +48,11 @@ export class Links {
     private readonly db: Db,
     private readonly docs: Documents,
     private readonly cards: Cards,
+    private readonly settle: Settle,
   ) {}
 
   /** Gives back the same link each time, so one already sent keeps working. */
-  make(ctx: Ctx, id: string) {
+  make(ctx: Ctx, id: string, fromAccount = false) {
     return this.db.run(ctx, async (tx) => {
       const d = await this.docs.lock(tx, id);
       if (!SHARED.includes(d.kind)) throw new BadRequestException('Only invoices, quotes and credit notes can be shared with a customer.');
@@ -62,13 +64,10 @@ export class Links {
       let token = old && open(old.token);
       if (!token) {
         token = randomBytes(24).toString('base64url');
-        await tx.query('INSERT INTO document_links (document_id, org_id, token, hash, created_by) VALUES ($1,$2,$3,$4,$5)', [
-          id,
-          ctx.orgId,
-          seal(token),
-          hash(token),
-          ctx.userId,
-        ]);
+        await tx.query(
+          'INSERT INTO document_links (document_id, org_id, token, hash, created_by, from_account) VALUES ($1,$2,$3,$4,$5,$6)',
+          [id, ctx.orgId, seal(token), hash(token), ctx.userId, fromAccount],
+        );
         await audit(tx, ctx, 'made a customer link for', d.kind.replace('_', ' '), id, { number: d.number });
       }
       const c = (await tx.query('SELECT name, phone FROM contacts WHERE id = $1', [d.contact_id])).rows[0];
@@ -91,34 +90,39 @@ export class Links {
     if (!r) throw new NotFoundException('This link no longer works. Ask the business for a new one.');
     return { ctx: { userId: r.user_id, orgId: r.org_id, role: 'custom', can: { sales: 'edit' } as Ctx['can'] }, id: r.document_id };
   }
-  /** How much can be paid at once by M-Pesa, in whole shillings. */
-  async payable(tx: Tx, d: any): Promise<string | null> {
-    if (!env.publicUrl || d.kind !== 'invoice' || d.status !== 'posted' || d.currency !== 'KES') return null;
-    if (!(await tx.query('SELECT 1 FROM mpesa_settings')).rowCount) return null;
-    const v = Decimal.min(dec(d.balance).floor(), MOST);
-    return v.greaterThan(0) ? v.toFixed(0) : null;
+  /** What is left to pay, and the ways to pay it from the page. */
+  async payable(tx: Tx, t: Target) {
+    const due = await this.settle.due(tx, t),
+      received = await this.settle.received(tx, t);
+    // Whole shillings, and no more than M-Pesa takes at once.
+    const whole = due?.currency === 'KES' ? Decimal.min(dec(due.amount).floor(), MOST) : dec(0);
+    // Money that arrived but is not recorded yet must not be asked for a second time.
+    const pay = env.publicUrl && !received && whole.greaterThan(0) && (await tx.query('SELECT 1 FROM mpesa_settings')).rowCount;
+    return {
+      due: due && { amount: due.amount, currency: due.currency },
+      pay: pay ? whole.toFixed(0) : null,
+      card: await this.cards.payable(tx, t),
+      received,
+      asked:
+        (
+          await tx.query(
+            `SELECT status, detail FROM mpesa_requests WHERE ${'contactId' in t ? 'contact_id' : 'document_id'} = $1 AND created_at > now() - interval '10 minutes' ORDER BY created_at DESC LIMIT 1`,
+            ['contactId' in t ? t.contactId : t.documentId],
+          )
+        ).rows[0] ?? null,
+    };
   }
   async load(token: string) {
     const { ctx, id } = await this.find(token);
     return this.db.run({ ...ctx, readOnly: true }, async (tx) => {
-      const d = await this.docs.read(tx, id),
-        { card, received } = await this.cards.payable(tx, d);
+      const d = await this.docs.read(tx, id);
       return {
         ctx,
         id,
         d,
         org: (await tx.query('SELECT * FROM organizations WHERE id = $1', [ctx.orgId])).rows[0],
         link: (await tx.query('SELECT seen_at, answer, answered_by, answered_at FROM document_links WHERE document_id = $1', [id])).rows[0],
-        // Money that arrived but is not recorded yet must not be asked for a second time.
-        pay: received ? null : await this.payable(tx, d),
-        card,
-        received,
-        asked: (
-          await tx.query(
-            `SELECT status, detail FROM mpesa_requests WHERE document_id = $1 AND created_at > now() - interval '10 minutes' ORDER BY created_at DESC LIMIT 1`,
-            [id],
-          )
-        ).rows[0],
+        ...(await this.payable(tx, { documentId: id })),
       };
     });
   }
@@ -158,7 +162,7 @@ export class SharedController {
   @Get()
   async view(@Req() req: Request, @Param('token') token: string) {
     this.slow(req);
-    const { ctx, id, d, org, link, pay, card, received, asked } = await this.links.load(token);
+    const { ctx, id, d, org, link, due, pay, card, received, asked } = await this.links.load(token);
     const business = {
       name: org.name,
       logo: logoUrl(org),
@@ -175,7 +179,7 @@ export class SharedController {
         tx.query('UPDATE document_links SET seen_at = now() WHERE document_id = $1 AND seen_at IS NULL', [id]),
       );
     return {
-      business: { ...business, payment_details: d.kind === 'invoice' ? org.payment_details : null },
+      business: { ...business, payment_details: d.kind === 'invoice' || due ? org.payment_details : null },
       kind: d.kind,
       number: d.number,
       status: d.status,
@@ -197,7 +201,13 @@ export class SharedController {
       pay,
       card,
       received,
-      asked: asked ?? null,
+      asked,
+      due,
+      deposit: d.deposit_total && {
+        percent: d.deposit?.percent ?? d.deposit_percent,
+        amount: d.deposit_total,
+        paid: !!d.deposit && dec(d.deposit.balance).isZero(),
+      },
       lines: d.lines.map((l: any) => ({
         description: l.description,
         quantity: l.quantity,
@@ -248,7 +258,7 @@ export class SharedController {
     // A stranger must not be able to use this to pester phones.
     this.limits.use(`shared-pay:${network(req.ip)}`, 10, 3600, 'You have asked several times already.');
     this.limits.use(`shared-pay:${id}`, 6, 3600, 'This was asked for several times already.');
-    await this.mpesa.ask(ctx, { documentId: id, phone: b.phone, amount: pay });
+    await this.mpesa.ask(ctx, { for: { documentId: id }, phone: b.phone, amount: pay });
     return { ok: true };
   }
   /** Gives the address of Paystack's page for what is left. Card details are typed there and never reach Hesabu. */
@@ -259,7 +269,7 @@ export class SharedController {
     const { ctx, id } = await this.links.find(token);
     this.limits.use(`shared-card:${network(req.ip)}`, 20, 3600, 'You have tried several times already.');
     this.limits.use(`shared-card:${id}`, 20, 3600, 'This was tried several times already.');
-    return this.cards.start(ctx, id, b.email);
+    return this.cards.start(ctx, { documentId: id }, b.email);
   }
   /** Asked when the customer comes back from Paystack. */
   @Public()
@@ -268,6 +278,6 @@ export class SharedController {
   async cardCheck(@Req() req: Request, @Param('token') token: string, @Body(new Zod(CardCheck)) b: z.infer<typeof CardCheck>) {
     const { ctx, id } = await this.links.find(token);
     this.limits.use(`shared-check:${network(req.ip)}`, 60, 600);
-    return this.cards.check(ctx, b.reference, id);
+    return this.cards.check(ctx, b.reference, { documentId: id });
   }
 }

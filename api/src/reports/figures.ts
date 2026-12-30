@@ -135,6 +135,61 @@ export async function cashNow(tx: Tx, today: string): Promise<{ id: string; name
   ).rows;
 }
 
+/** What is waiting for a person, leaving out what they may not see. Each of these is a link on Home, and a problem in the list of clients. */
+export async function waiting(tx: Tx, ctx: Ctx, calendar: Calendar, today: string, days = 7) {
+  const todo = (
+    await tx.query(
+      `SELECT (SELECT count(*)::int FROM bank_lines b WHERE NOT b.is_ignored AND NOT EXISTS (SELECT 1 FROM bank_cleared c WHERE c.bank_line_id = b.id)) AS bank,
+            (SELECT b.account_id FROM bank_lines b WHERE NOT b.is_ignored AND NOT EXISTS (SELECT 1 FROM bank_cleared c WHERE c.bank_line_id = b.id) GROUP BY b.account_id ORDER BY count(*) DESC LIMIT 1) AS bank_account,
+            (SELECT count(*)::int FROM documents WHERE kind = 'invoice' AND status = 'draft') AS draft_invoices,
+            (SELECT count(*)::int FROM documents WHERE kind = 'bill' AND status = 'draft') AS draft_bills,
+            (SELECT count(*)::int FROM mpesa_receipts WHERE payment_id IS NULL AND NOT is_dismissed) AS mpesa,
+            (SELECT count(*)::int FROM card_payments WHERE status = 'paid' AND is_live AND payment_id IS NULL AND NOT is_dismissed) AS cards,
+            (SELECT count(*)::int FROM etims_submissions WHERE status = 'rejected') AS kra,
+            (SELECT count(*)::int FROM etims_stock WHERE status = 'rejected') AS kra_stock,
+            (SELECT count(*)::int FROM etims_purchases p JOIN etims_settings s ON s.environment = p.environment AND s.is_active AND s.sends_purchases WHERE p.status = 'rejected' OR (p.status = 'new' AND p.document_id IS NULL)) AS kra_purchases,
+            (SELECT count(*)::int FROM recurring_invoices WHERE is_active AND last_error IS NOT NULL AND kind = 'invoice') AS recurring,
+            (SELECT count(*)::int FROM recurring_invoices WHERE is_active AND last_error IS NOT NULL AND kind <> 'invoice') AS recurring_costs,
+            (SELECT count(*)::int FROM items WHERE kind = 'stock' AND is_active AND quantity <= reorder_level) AS stock,
+            (SELECT count(*)::int FROM (SELECT 1 FROM stock_moves WHERE expires_on <= $1::date + 30 GROUP BY item_id, location_id, batch, expires_on HAVING sum(quantity) > 0) x) AS expiring,
+            (SELECT count(*)::int FROM approval_requests WHERE status = 'waiting' AND requested_by <> $2
+               AND ($3 OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = $2 AND m.org_id = $4 AND m.can_approve))) AS approvals,
+            (SELECT count(*)::int FROM documents q WHERE q.kind = 'quote' AND q.status = 'accepted' AND NOT EXISTS (SELECT 1 FROM documents i WHERE i.source_id = q.id AND i.kind = 'invoice' AND i.status <> 'void')) AS quotes,
+            (SELECT count(*)::int FROM contact_notes WHERE done_at IS NULL AND follow_up <= $1::date) AS follow_ups,
+            (SELECT c.kind FROM contact_notes n JOIN contacts c ON c.id = n.contact_id WHERE n.done_at IS NULL AND n.follow_up <= $1::date ORDER BY n.follow_up LIMIT 1) AS follow_up_kind,
+            (SELECT count(*)::int FROM leave_requests WHERE status = 'waiting' AND (created_by <> $2 OR $3)) AS leave`,
+      [today, ctx.userId, ctx.role === 'owner', ctx.orgId],
+    )
+  ).rows[0];
+  const may = (...areas: Parameters<typeof allowed>[1][]) => areas.some((a) => allowed(ctx, a));
+  const mine = {
+    bank: may('banking'),
+    bank_account: may('banking'),
+    draft_invoices: may('sales'),
+    draft_bills: may('purchases'),
+    mpesa: may('sales'),
+    cards: may('sales'),
+    kra: may('sales'),
+    kra_stock: may('stock') && ctx.role === 'owner',
+    kra_purchases: may('purchases'),
+    recurring: may('sales'),
+    recurring_costs: may('purchases'),
+    stock: may('stock'),
+    expiring: may('stock'),
+    quotes: may('sales'),
+    leave: allowed(ctx, 'payroll', 'edit'),
+  };
+  for (const [k, ok] of Object.entries(mine)) if (!ok) todo[k] = null;
+  // Returns due soon, or late, and not marked as filed.
+  const soon = new Date(Date.parse(`${today}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  todo.taxes = may('payroll')
+    ? (await calendar.list(tx, ctx, today))
+        .filter((d) => !d.filed_on && d.payBy <= soon)
+        .map((d) => ({ name: d.name, label: d.label, due: d.due, payBy: d.payBy, amount: d.amount, late: d.due < today }))
+    : [];
+  return todo;
+}
+
 /** Everything on Home, leaving out what this person may not see. */
 export async function dashboard(tx: Tx, ctx: Ctx, calendar: Calendar, today: string) {
   const cash = await cashNow(tx, today);
@@ -163,29 +218,7 @@ export async function dashboard(tx: Tx, ctx: Ctx, calendar: Calendar, today: str
     const credit = owed.find((o) => o.kind === (k === 'invoice' ? 'credit_note' : 'supplier_credit'))?.open ?? 0;
     return { open: str(dec(r?.open ?? 0).minus(credit)), overdue: str(dec(r?.overdue ?? 0)), overdueCount: r?.overdue_count ?? 0 };
   };
-  // What is waiting for a person. Each of these is a link on the Home screen.
-  const todo = (
-    await tx.query(
-      `SELECT (SELECT count(*)::int FROM bank_lines b WHERE NOT b.is_ignored AND NOT EXISTS (SELECT 1 FROM bank_cleared c WHERE c.bank_line_id = b.id)) AS bank,
-            (SELECT b.account_id FROM bank_lines b WHERE NOT b.is_ignored AND NOT EXISTS (SELECT 1 FROM bank_cleared c WHERE c.bank_line_id = b.id) GROUP BY b.account_id ORDER BY count(*) DESC LIMIT 1) AS bank_account,
-            (SELECT count(*)::int FROM documents WHERE kind = 'invoice' AND status = 'draft') AS draft_invoices,
-            (SELECT count(*)::int FROM documents WHERE kind = 'bill' AND status = 'draft') AS draft_bills,
-            (SELECT count(*)::int FROM mpesa_receipts WHERE payment_id IS NULL AND NOT is_dismissed) AS mpesa,
-            (SELECT count(*)::int FROM etims_submissions WHERE status = 'rejected') AS kra,
-            (SELECT count(*)::int FROM etims_stock WHERE status = 'rejected') AS kra_stock,
-            (SELECT count(*)::int FROM etims_purchases p JOIN etims_settings s ON s.environment = p.environment AND s.is_active AND s.sends_purchases WHERE p.status = 'rejected' OR (p.status = 'new' AND p.document_id IS NULL)) AS kra_purchases,
-            (SELECT count(*)::int FROM recurring_invoices WHERE is_active AND last_error IS NOT NULL) AS recurring,
-            (SELECT count(*)::int FROM items WHERE kind = 'stock' AND is_active AND quantity <= reorder_level) AS stock,
-            (SELECT count(*)::int FROM (SELECT 1 FROM stock_moves WHERE expires_on <= $1::date + 30 GROUP BY item_id, location_id, batch, expires_on HAVING sum(quantity) > 0) x) AS expiring,
-            (SELECT count(*)::int FROM approval_requests WHERE status = 'waiting' AND requested_by <> $2
-               AND ($3 OR EXISTS (SELECT 1 FROM memberships m WHERE m.user_id = $2 AND m.org_id = $4 AND m.can_approve))) AS approvals,
-            (SELECT count(*)::int FROM documents q WHERE q.kind = 'quote' AND q.status = 'accepted' AND NOT EXISTS (SELECT 1 FROM documents i WHERE i.source_id = q.id AND i.kind = 'invoice')) AS quotes,
-            (SELECT count(*)::int FROM contact_notes WHERE done_at IS NULL AND follow_up <= $1::date) AS follow_ups,
-            (SELECT c.kind FROM contact_notes n JOIN contacts c ON c.id = n.contact_id WHERE n.done_at IS NULL AND n.follow_up <= $1::date ORDER BY n.follow_up LIMIT 1) AS follow_up_kind,
-            (SELECT count(*)::int FROM leave_requests WHERE status = 'waiting' AND (created_by <> $2 OR $3)) AS leave`,
-      [today, ctx.userId, ctx.role === 'owner', ctx.orgId],
-    )
-  ).rows[0];
+  const todo = await waiting(tx, ctx, calendar, today);
   const started = (
     await tx.query(
       `SELECT EXISTS (SELECT 1 FROM contacts WHERE kind = 'customer') AS customer, EXISTS (SELECT 1 FROM documents WHERE kind = 'invoice' AND status <> 'draft') AS invoice,
@@ -194,29 +227,6 @@ export async function dashboard(tx: Tx, ctx: Ctx, calendar: Calendar, today: str
     )
   ).rows[0];
   const may = (...areas: Parameters<typeof allowed>[1][]) => areas.some((a) => allowed(ctx, a));
-  const mine = {
-    bank: may('banking'),
-    bank_account: may('banking'),
-    draft_invoices: may('sales'),
-    draft_bills: may('purchases'),
-    mpesa: may('sales'),
-    kra: may('sales'),
-    kra_stock: may('stock') && ctx.role === 'owner',
-    kra_purchases: may('purchases'),
-    recurring: may('sales'),
-    stock: may('stock'),
-    expiring: may('stock'),
-    quotes: may('sales'),
-    leave: allowed(ctx, 'payroll', 'edit'),
-  };
-  for (const [k, ok] of Object.entries(mine)) if (!ok) todo[k] = null;
-  // Returns due within a week, or late, and not marked as filed.
-  const week = new Date(Date.parse(`${today}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
-  todo.taxes = may('payroll')
-    ? (await calendar.list(tx, ctx, today))
-        .filter((d) => !d.filed_on && d.payBy <= week)
-        .map((d) => ({ name: d.name, label: d.label, due: d.due, late: d.due < today }))
-    : [];
   // How late the money is, for the bars on Home. The same figures as the "Who owes you" report.
   const late = async (side: 'receivable' | 'payable') => (await agedDebt(tx, side, today)).buckets;
   const month = profitAndLoss(await balances(tx, `${today.slice(0, 7)}-01`, today));
