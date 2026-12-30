@@ -307,8 +307,14 @@ test('importing: checked first, all or nothing, and never twice', async () => {
   r = await go('products', [
     { name: 'Sugar', quantity: '10', purchasePrice: '120', salePrice: '150', vat: '16%', barcode: '1' },
     { name: 'Delivery', kind: 'service', salePrice: '200', vat: 'exempt' },
+    { name: 'Wrapping', kind: 'Non-inventory', salePrice: '20' },
+    { name: 'Tape', kind: 'Inventory Part', salePrice: '20' },
   ]);
-  assert.deepEqual([r.done, r.added], [true, 2]);
+  assert.deepEqual([r.done, r.added], [true, 4]);
+  const types = Object.fromEntries((await n.ok('GET', '/items')).map((i: any) => [i.name, i.kind]));
+  assert.deepEqual([types.Wrapping, types.Tape], ['service', 'stock']);
+  r = await go('invoices', [{ name: 'A', number: '79', date: '31/12/2025', amount: '-500' }]);
+  assert.match(r.problems[0].message, /below zero/);
   r = await go('invoices', [
     { name: 'A', number: '77', date: '31/12/2025', due: '15/01/2026', amount: '1,000' },
     { name: 'New person', number: '78', date: '2025-11-30', amount: '500' },

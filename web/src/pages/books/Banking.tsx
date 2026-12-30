@@ -730,7 +730,7 @@ function Reconcile({ id }: { id: string }) {
                 </p>
               )}
               {waiting.length === 0 ? (
-                <Empty>Nothing is waiting up to this date.</Empty>
+                <Empty small>Nothing is waiting up to this date.</Empty>
               ) : (
                 <div className="scroll">
                   <table>
@@ -807,7 +807,7 @@ function Imports({ id }: { id: string }) {
     <Load q={q}>
       {(rows) =>
         rows.length === 0 ? (
-          <Empty>No statements imported yet.</Empty>
+          <Empty small>No statements imported yet.</Empty>
         ) : (
           <>
             <Problem error={undo.error} />

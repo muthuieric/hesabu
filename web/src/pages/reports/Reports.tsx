@@ -1,4 +1,5 @@
 import { ReactNode, useState } from 'react';
+import { Icon } from '../../components/nav';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Load, Money, Page, ProjectSelect, Select, Text, useBranches, useOrg } from '../../components/ui';
 import { addDays, date, Decimal, money, monthRange, today, trim, useGet } from '../../lib/api';
@@ -23,6 +24,13 @@ const TABS: [string, string][] = [
   ['vat-lines', 'VAT return details'],
   ['no-etims', 'Costs without an eTIMS invoice'],
 ];
+const PICTURE: Record<string, string> = {
+  'How the business is doing': 'chart',
+  'What you sell': 'sales',
+  'Money owed': 'bank',
+  Stock: 'box',
+  'For tax and your accountant': 'book',
+};
 /** Everything on offer, grouped by the question it answers. */
 const LIST: [string, [string, string, string?][]][] = [
   [
@@ -75,7 +83,10 @@ function ReportList() {
       <div className="report-list">
         {groups.map(([g, l]) => (
           <section key={g}>
-            <h2>{g}</h2>
+            <h2>
+              <Icon name={PICTURE[g]} />
+              {say(g)}
+            </h2>
             <ul>
               {l.map(([id, about]) => (
                 <li key={id}>

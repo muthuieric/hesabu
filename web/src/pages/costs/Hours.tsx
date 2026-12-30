@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Badge, Dialog, Empty, Load, Page, Pager, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Page, Pager, Problem, Select, Text, useCanEdit, useOrg, Stack } from '../../components/ui';
 import { api, clock, date, today, toMinutes, useGet, useSend } from '../../lib/api';
 
 /** Hours worked on projects. Everyone logs their own. */
@@ -66,7 +66,7 @@ export function Hours({ project }: { project?: string }) {
                     <b className="num">{clock(d.minutes)}</b> hours in all
                   </p>
                   <div className="scroll">
-                    <table>
+                    <Stack top={project ? 1 : 2} amount={project ? 4 : 5}>
                       <thead>
                         <tr>
                           <Th list={list} k="date" date>
@@ -128,7 +128,7 @@ export function Hours({ project }: { project?: string }) {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Stack>
                   </div>
                   <Pager {...d} size={list.size} set={list.turn} />
                 </>

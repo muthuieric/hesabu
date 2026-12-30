@@ -46,6 +46,7 @@ const amount = (r: Record<string, string>, k: string, label: string, places = 2)
     .replace(/,/g, '')
     .replace(/\/=?-?$/, '');
   if (!v || v === '-') return null;
+  if (/^(-|\().*\d/.test(v)) throw new BadRequestException(`${label} is below zero. Take this row out, and enter it by hand.`);
   if (!new RegExp(`^\\d{1,13}(\\.\\d{1,${places}})?0*$`).test(v))
     throw new BadRequestException(`${label} "${cell(r, k)}" is not an amount.`);
   return dec(v);
@@ -168,7 +169,10 @@ export class ImportController {
       ).rowCount
     )
       return false;
-    const service = /^(service|huduma|no|n)$/i.test(cell(r, 'kind'));
+    // QuickBooks has many types. Only what it counts is stock here.
+    const service = /^(service|huduma|no|n|non-?\s?(inventory|stock)( part| item)?|other charge|discount|subtotal|bundle|group)$/i.test(
+      cell(r, 'kind'),
+    );
     const vat = cell(r, 'vat').toLowerCase().replace('%', ''),
       rate =
         !vat || vat === 'none' || vat === 'no'

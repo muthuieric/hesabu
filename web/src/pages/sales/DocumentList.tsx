@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Filters, Chips, NoMatch, Th, useList } from '../../components/list';
 import { Badge, docStatus, Empty, Face, Load, Money, Page, Pager, useCanEdit, useOrg } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
@@ -11,7 +11,6 @@ export const late = (due: string) => {
 export function DocumentList({ kind }: { kind: Kind }) {
   const t = T[kind],
     org = useOrg(),
-    nav = useNavigate(),
     edit = useCanEdit(BUYING.includes(kind) ? 'purchases' : 'sales');
   const list = useList('date', 'desc', ['status']),
     q = useGet(`/documents?kind=${kind}&today=${today()}${list.query}`, true);
@@ -66,11 +65,9 @@ export function DocumentList({ kind }: { kind: Kind }) {
                   </thead>
                   <tbody>
                     {d.rows.map((r: any) => (
-                      <tr key={r.id} onClick={() => nav(`${PATH[kind]}/${r.id}`)}>
+                      <tr key={r.id}>
                         <td className="c-a">
-                          <Link to={`${PATH[kind]}/${r.id}`} onClick={(e) => e.stopPropagation()}>
-                            {r.number ?? 'Draft'}
-                          </Link>
+                          <Link to={`${PATH[kind]}/${r.id}`}>{r.number ?? 'Draft'}</Link>
                         </td>
                         <td className="c-top">
                           <Face name={r.contact} />

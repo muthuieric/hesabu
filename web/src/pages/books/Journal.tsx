@@ -14,6 +14,7 @@ import {
   useAccounts,
   useCanEdit,
   VoidDialog,
+  Stack,
 } from '../../components/ui';
 import { api, date, Decimal, isNumber, isWaiting, money, today, useGet, useSend } from '../../lib/api';
 
@@ -60,7 +61,7 @@ export function Journal() {
           ) : (
             <>
               <div className="scroll">
-                <table>
+                <Stack top={2} amount={5}>
                   <thead>
                     <tr>
                       <Th list={list} k="number" date>
@@ -101,7 +102,7 @@ export function Journal() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Stack>
               </div>
               <Pager {...d} size={list.size} set={list.turn} />
             </>
@@ -132,7 +133,7 @@ export function JournalView() {
               {e.reversal_of && <Link to={`/journal/${e.reversal_of}`}>See the original entry</Link>}
             </p>
             <div className="scroll">
-              <table>
+              <Stack>
                 <thead>
                   <tr>
                     <th>Account</th>
@@ -165,7 +166,7 @@ export function JournalView() {
                     ))}
                   </tr>
                 </tfoot>
-              </table>
+              </Stack>
             </div>
           </>
         )}

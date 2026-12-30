@@ -1,7 +1,22 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Badge, Dialog, Empty, Load, Money, Page, Pager, Problem, Field, Select, Text, useCanEdit, useCanSee } from '../../components/ui';
+import {
+  Badge,
+  Dialog,
+  Empty,
+  Load,
+  Money,
+  Page,
+  Pager,
+  Problem,
+  Field,
+  Select,
+  Text,
+  useCanEdit,
+  useCanSee,
+  Stack,
+} from '../../components/ui';
 import { api, date, monthRange, today, trim, useGet, useSend } from '../../lib/api';
 
 export function Projects() {
@@ -61,7 +76,7 @@ export function Projects() {
                     <NoMatch list={list} />
                   ) : (
                     <div className="scroll">
-                      <table>
+                      <Stack amount={6}>
                         <thead>
                           <tr>
                             <Th list={list} k="name">
@@ -125,7 +140,7 @@ export function Projects() {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                      </Stack>
                     </div>
                   )}
                   <Pager {...a} />

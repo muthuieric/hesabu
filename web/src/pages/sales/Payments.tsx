@@ -298,7 +298,7 @@ export function PaymentNew({ kind }: { kind: Kind | 'refund' | 'refund_in' }) {
           <Load q={docs}>
             {() =>
               rows.length === 0 ? (
-                <Empty>Nothing is open here.</Empty>
+                <Empty small>Nothing is open here.</Empty>
               ) : (
                 <>
                   <div className="scroll">

@@ -1,15 +1,24 @@
-import { useEffect, useState } from 'react';
+import { MouseEvent, useEffect, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { AssistantContext, AssistantPanel, useAssistant } from '../components/Assistant';
 import { Crash, Offline } from '../components/Crash';
 import { Logo } from '../components/Logo';
 import { Search } from '../components/Search';
 import { findSection, Icon, newFor, Section, sectionsFor } from '../components/nav';
-import { Dialog, Face, Menu, OrgContext, Problem, TabsContext } from '../components/ui';
+import { Dialog, Face, Menu, OrgContext, PictureContext, Problem, TabsContext } from '../components/ui';
 import { api, OrgInfo, queryClient, useGet, useSend } from '../lib/api';
 import { language, setLanguage, t as say } from '../lib/i18n';
 import { AppRoutes } from './AppRoutes';
 import { Invitation, Me, signOut } from './session';
+/** Pressing anywhere on a row opens what its link opens. The link is still there for the keyboard and for new tabs. */
+const openRow = (e: MouseEvent) => {
+  const at = e.target as HTMLElement;
+  if (e.ctrlKey || e.metaKey || e.shiftKey || at.closest('a, button, input, select, textarea, label, summary, .menu')) return;
+  if (window.getSelection()?.toString()) return;
+  at.closest('.scroll > table > tbody > tr')
+    ?.querySelector<HTMLElement>(':scope > :is(td:first-child, .c-top, [data-cell="top"]) a[href^="/"]')
+    ?.click();
+};
 /** What most people open every day. The rest sits below a line. */
 const DAILY = ['Home', 'Till', 'Sales', 'Purchases', 'Banking'];
 /** The frame around every page: the menu, search, the assistant and the business switcher. */
@@ -174,7 +183,7 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
               </Menu>
             </div>
           </aside>
-          <main key={org.id}>
+          <main key={org.id} onClick={openRow}>
             <Asked invitations={me.invitations} choose={choose} />
             <Offline />
             <SentForApproval />
@@ -190,9 +199,11 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
               </p>
             )}
             <TabsContext.Provider value={tabBar}>
-              <Crash at={loc.pathname}>
-                <AppRoutes me={me} choose={choose} />
-              </Crash>
+              <PictureContext.Provider value={here && <Icon name={here.section.icon} />}>
+                <Crash at={loc.pathname}>
+                  <AppRoutes me={me} choose={choose} />
+                </Crash>
+              </PictureContext.Provider>
             </TabsContext.Provider>
           </main>
           <nav className="bar" aria-label="Main, on phones">
@@ -213,7 +224,11 @@ export function Shell({ me, org, choose, add }: { me: Me; org: OrgInfo; choose: 
               bar[3] && link(bar[3])
             )}
             {bar[2] && link(bar[2])}
-            <button aria-expanded={sheet} onClick={() => setSheet(true)}>
+            <button
+              className={here && !bar.slice(0, edit ? 3 : 4).includes(here.section) ? 'active' : undefined}
+              aria-expanded={sheet}
+              onClick={() => setSheet(true)}
+            >
               <Icon name="more" />
               More
             </button>

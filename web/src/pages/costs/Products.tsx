@@ -50,7 +50,14 @@ export function Products() {
       <Load q={q}>
         {(rows) =>
           rows.length === 0 ? (
-            <Empty>No products yet. Add what you sell to fill in invoices faster and keep count of stock.</Empty>
+            <Empty>
+              No products yet. Add what you sell to fill in invoices faster and keep count of stock.
+              {edit && (
+                <p>
+                  <Link to="/import">Import a list from another system</Link>
+                </p>
+              )}
+            </Empty>
           ) : (
             (() => {
               const kind = list.get('kind'),

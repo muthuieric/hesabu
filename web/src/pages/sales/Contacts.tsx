@@ -91,6 +91,11 @@ export function Contacts({ kind }: { kind: Kind }) {
           rows.length === 0 ? (
             <Empty>
               No {kind}s yet. Add one to start creating {customer ? 'invoices' : 'bills'}.
+              {edit && (
+                <p>
+                  <Link to="/import">Import a list from another system</Link>
+                </p>
+              )}
             </Empty>
           ) : (
             (() => {

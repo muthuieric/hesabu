@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Dialog, Empty, Load, Page, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Dialog, Empty, Load, Page, Problem, Select, Text, useCanEdit, useOrg, Stack } from '../../components/ui';
 import { Rows, Th } from '../../components/list';
 import { api, date, today, trim, useGet, useSend } from '../../lib/api';
 export const LEAVE: [string, string][] = [
@@ -51,7 +51,7 @@ export function Leave() {
             <>
               {d.requests.length > 0 && <Asked rows={d.requests} people={d.people} edit={edit} />}
               <div className="scroll">
-                <table>
+                <Stack amount={4}>
                   <thead>
                     <tr>
                       <th>Employee</th>
@@ -92,7 +92,7 @@ export function Leave() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </Stack>
               </div>
               <p className="muted after">
                 The law gives at least 21 working days a year, which is 1.75 for each full month worked. Unpaid leave does not change pay by
@@ -113,7 +113,7 @@ export function Leave() {
                   >
                     {(rows, list) => (
                       <div className="scroll">
-                        <table>
+                        <Stack amount={3}>
                           <thead>
                             <tr>
                               <Th list={list} k="name">
@@ -159,7 +159,7 @@ export function Leave() {
                               </tr>
                             ))}
                           </tbody>
-                        </table>
+                        </Stack>
                       </div>
                     )}
                   </Rows>

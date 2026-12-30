@@ -1,8 +1,9 @@
 import Papa from 'papaparse';
 import { useState } from 'react';
 import { Field, LinkButton, Page, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
-import { api, money, today, useSend } from '../../lib/api';
+import { api, date, money, today, useSend } from '../../lib/api';
 import { saveCsv } from '../../lib/csv';
+import { dateOrder, OldFile, Order, plain, readOldFile, toDate } from '../../lib/old-books';
 
 interface Column {
   key: string;
@@ -23,12 +24,13 @@ const PERSON = [
     'company',
     'display name',
     'full name',
+    'customer full name',
     'customer name',
     'supplier name',
     'vendor name',
   ),
   col('email', 'Email', false, 'email address', 'main email'),
-  col('phone', 'Phone', false, 'mobile', 'telephone', 'phone number', 'main phone'),
+  col('phone', 'Phone', false, 'mobile', 'telephone', 'phone number', 'main phone', 'phone numbers'),
   col('taxPin', 'KRA PIN', false, 'pin', 'tax id', 'tax pin', 'vat number', 'tin'),
   col('address', 'Address', false, 'billing address', 'location', 'town'),
 ];
@@ -55,15 +57,26 @@ const KINDS: { id: string; name: string; about: string; areas: string[]; columns
     about: 'Your price list, with what you have on the shelf and what it cost.',
     areas: ['stock', 'accounting'],
     columns: [
-      col('name', 'Name', true, 'product', 'item', 'product/service', 'item name', 'description', 'product name'),
+      col('name', 'Name', true, 'product', 'item', 'product/service', 'product/service name', 'item name', 'description', 'product name'),
       col('sku', 'Code', false, 'sku', 'item code', 'product code'),
       col('barcode', 'Barcode', false, 'upc', 'ean'),
       col('kind', 'Type (stock or service)', false, 'type', 'item type'),
-      col('salePrice', 'Sale price before VAT', false, 'price', 'sales price', 'selling price', 'sale price', 'rate'),
+      col(
+        'salePrice',
+        'Sale price before VAT',
+        false,
+        'price',
+        'sales price',
+        'selling price',
+        'sale price',
+        'sales price / rate',
+        'sales price/rate',
+        'rate',
+      ),
       col('purchasePrice', 'Cost of each', false, 'cost', 'purchase cost', 'buying price', 'purchase price', 'average cost'),
       col('quantity', 'Quantity in stock', false, 'quantity', 'qty', 'quantity on hand', 'qty on hand', 'stock', 'stock on hand'),
       col('vat', 'VAT (16, zero, exempt or none)', false, 'vat', 'tax', 'vat rate', 'tax rate'),
-      col('reorderLevel', 'Warn when stock falls to', false, 'reorder level', 'reorder point', 'minimum'),
+      col('reorderLevel', 'Warn when stock falls to', false, 'reorder level', 'reorder point', 'reorder pt (min)', 'minimum'),
     ],
     example: [['Sugar 1 kg', 'SUG1', '6161100100011', 'stock', '150', '120', '40', '16', '10']],
   },
@@ -111,7 +124,6 @@ const KINDS: { id: string; name: string; about: string; areas: string[]; columns
     ],
   },
 ];
-const plain = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
 interface Result {
   done: boolean;
   added: number;
@@ -154,10 +166,15 @@ export function Import() {
   );
 }
 function One({ kind }: { kind: (typeof KINDS)[number] }) {
-  const [file, setFile] = useState<{ name: string; head: string[]; rows: string[][] } | null>(null),
+  const [file, setFile] = useState<(OldFile & { name: string }) | null>(null),
+    [order, setOrder] = useState<Order | ''>(''),
     [map, setMap] = useState<Record<string, string>>({}),
     [on, setOn] = useState(today()),
     [bad, setBad] = useState<Error | null>(null),
+    dates = ['date', 'due'].filter((k) => map[k]),
+    // 03/04/2026 is 3 April here and 4 March in an American file. When the dates themselves do not show which, a person says.
+    written = file && dates.length ? dateOrder(file.rows.flatMap((r) => dates.map((k) => r[Number(map[k])] ?? ''))) : 'none',
+    way: Order | '' = order || (written === 'day' || written === 'month' ? written : ''),
     dated = kind.id === 'products' || kind.id === 'balances',
     books = useCanEdit('accounting');
   const read = async (f: File) => {
@@ -167,35 +184,25 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
     if (/\.xlsx?$/i.test(f.name))
       return setBad(new Error('This is an Excel file. In Excel choose File, Save As, and pick CSV. Then choose that file here.'));
     const text = await f.text(),
-      all = (Papa.parse<string[]>(text.replace(/^\ufeff/, ''), { skipEmptyLines: 'greedy' }).data ?? []).map((r) =>
+      all = (Papa.parse<string[]>(text.replace(/^\ufeff/, ''), { skipEmptyLines: false }).data ?? []).map((r) =>
         r.map((c) => String(c).trim()),
       );
-    // Some systems print a title above the table, so the headings are the first row that names something we know.
-    const known = kind.columns.flatMap((c) => [plain(c.label), ...c.also]),
-      at = Math.max(
-        0,
-        all.slice(0, 15).findIndex((r) => r.filter((c) => known.includes(plain(c))).length >= Math.min(2, kind.columns.length)),
-      );
-    const head = all[at] ?? [],
-      rows = all.slice(at + 1).filter((r) => r.some((c) => c));
-    if (!rows.length) return setBad(new Error('There are no rows in that file.'));
-    if (rows.length > 2000) return setBad(new Error(`That file has ${rows.length} rows. Split it into files of up to 2,000.`));
-    const m: Record<string, string> = {},
-      used = new Set<number>();
-    for (const c of kind.columns) {
-      const names = [plain(c.label), ...c.also],
-        i = names.map((n) => head.findIndex((h, j) => !used.has(j) && plain(h) === n)).find((x) => x >= 0) ?? -1;
-      if (i >= 0) used.add(i);
-      m[c.key] = i >= 0 ? String(i) : '';
-    }
-    setMap(m);
-    setFile({ name: f.name, head, rows });
+    const old = readOldFile(all, kind.id, kind.columns);
+    if (!old.rows.length) return setBad(new Error('There are no rows in that file.'));
+    if (old.rows.length > 2000) return setBad(new Error(`That file has ${old.rows.length} rows. Split it into files of up to 2,000.`));
+    setMap(old.map);
+    setOrder('');
+    setFile({ ...old, name: f.name });
+  };
+  const cell = (r: string[], k: string) => {
+    const v = r[Number(map[k])] ?? '';
+    return dates.includes(k) ? toDate(v, way || 'day') : v;
   };
   const body = (check: boolean) => ({
     date: on,
     check,
     rows: file!.rows.map((r) =>
-      Object.fromEntries(kind.columns.filter((c) => map[c.key]).map((c) => [c.key, (r[Number(map[c.key])] ?? '').slice(0, 500)])),
+      Object.fromEntries(kind.columns.filter((c) => map[c.key]).map((c) => [c.key, cell(r, c.key).slice(0, 500)])),
     ),
   });
   const check = useSend(() => api<Result>('POST', `/import/${kind.id}`, body(true))),
@@ -250,10 +257,42 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
                 options={file.head.map((h, i) => [String(i), h || `Column ${i + 1}`])}
               />
             ))}
+            {written !== 'none' && (
+              <Select
+                label="How dates are written"
+                value={way}
+                set={(v) => {
+                  setOrder(v as Order);
+                  check.reset();
+                }}
+                placeholder="Choose…"
+                options={[
+                  ['day', 'Day first (31/12)'],
+                  ['month', 'Month first (12/31)'],
+                ]}
+              />
+            )}
             {dated && (
               <Text label="Balances are as of" type="date" value={on} set={setOn} required hint="Usually the day before you start here." />
             )}
           </div>
+          {written === 'both' && (
+            <p className="notice warn">
+              Some dates in this file put the day first and others the month. Make them all the same, then choose it again.
+            </p>
+          )}
+          {file.left.length > 0 && (
+            <p className="notice">
+              Left out: {file.left.join(', ')}.
+              {kind.id === 'balances' &&
+                ' Customers, suppliers and stock get their balances from your unpaid invoices, unpaid bills and products, so import those first.'}
+            </p>
+          )}
+          {kind.id === 'products' && !map.vat && (
+            <p className="notice warn">
+              No column says the VAT, so these products will have none. Add a VAT column to your file, or set it on each product.
+            </p>
+          )}
           <div className="scroll">
             <table className="small">
               <thead>
@@ -271,7 +310,9 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
                     {kind.columns
                       .filter((c) => map[c.key])
                       .map((c) => (
-                        <td key={c.key}>{row[Number(map[c.key])]}</td>
+                        <td key={c.key}>
+                          {dates.includes(c.key) && /^\d{4}-\d\d-\d\d$/.test(cell(row, c.key)) ? date(cell(row, c.key)) : cell(row, c.key)}
+                        </td>
                       ))}
                   </tr>
                 ))}
@@ -286,7 +327,7 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
               <ul>
                 {r.problems.slice(0, 20).map((p) => (
                   <li key={p.row}>
-                    Row {p.row} ({file.rows[p.row - 1]?.find((c) => c)}): {p.message}
+                    Row {file.at[p.row - 1]} ({file.rows[p.row - 1]?.find((c) => c)}): {p.message}
                   </li>
                 ))}
               </ul>
@@ -303,7 +344,10 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
             </p>
           )}
           <div className="form-actions">
-            <button className="primary" disabled={check.isPending || send.isPending || missing.length > 0}>
+            <button
+              className="primary"
+              disabled={check.isPending || send.isPending || missing.length > 0 || written === 'both' || (written !== 'none' && !way)}
+            >
               {check.isPending ? 'Checking…' : send.isPending ? 'Adding…' : ready ? `Add ${check.data!.added}` : 'Check the file'}
             </button>
           </div>

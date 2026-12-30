@@ -1,8 +1,16 @@
 import { Link } from 'react-router-dom';
-import { sectionsFor } from '../../components/nav';
+import { Icon, sectionsFor } from '../../components/nav';
 import { Page, useOrg } from '../../components/ui';
 import { t } from '../../lib/i18n';
 
+const PICTURE: Record<string, string> = {
+  'Your business': 'till',
+  'People and safety': 'people',
+  'Money and messages': 'bank',
+  Data: 'folder',
+  Help: 'chat',
+  'This server': 'gear',
+};
 /** Every setting, grouped by what someone came to do. What a person may not open is left out. */
 const GROUPS: [string, [string, string][]][] = [
   [
@@ -57,7 +65,10 @@ export function SettingsHome() {
           .filter(([, l]) => l.length)
           .map(([g, l]) => (
             <section key={g}>
-              <h2>{t(g)}</h2>
+              <h2>
+                <Icon name={PICTURE[g]} />
+                {t(g)}
+              </h2>
               <ul>
                 {l.map(([to, about]) => (
                   <li key={to}>

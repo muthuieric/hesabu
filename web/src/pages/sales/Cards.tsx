@@ -19,7 +19,7 @@ export function CardPayments() {
             <section>
               <h2>Needs your attention</h2>
               {d.waiting.length === 0 ? (
-                <Empty>Nothing is waiting. Card payments are recorded by themselves.</Empty>
+                <Empty small>Nothing is waiting. Card payments are recorded by themselves.</Empty>
               ) : (
                 <Paged rows={d.waiting as any[]}>
                   {(rows) => (

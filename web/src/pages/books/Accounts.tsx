@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { Filters, NoMatch, Pick, useList } from '../../components/list';
-import { Badge, Dialog, Load, Money, Page, Paged, Problem, Select, Text, useCanEdit } from '../../components/ui';
+import { Badge, Dialog, Load, Money, Page, Paged, Problem, Select, Text, useCanEdit, Stack } from '../../components/ui';
 import { Account, api, date, monthRange, today, useGet, useSend } from '../../lib/api';
 
 const TYPES: [string, string][] = [
@@ -136,7 +136,7 @@ export function Accounts() {
                       .map((a) => (
                         <tr key={a.id}>
                           <td className="code num">{a.code}</td>
-                          <td>
+                          <td className="c-top">
                             <Link to={`/accounts/${a.id}`}>{a.name}</Link> {!a.is_active && <Badge s={['Off', 'plain']} />}
                           </td>
                           <td className="r">
@@ -179,7 +179,7 @@ export function AccountLedger() {
           <Paged key={`${from}${to}`} rows={d.rows as any[]}>
             {(rows, at) => (
               <div className="scroll">
-                <table>
+                <Stack top={2} amount={5}>
                   <thead>
                     <tr>
                       <th>Date</th>
@@ -224,7 +224,7 @@ export function AccountLedger() {
                       </tr>
                     </tfoot>
                   )}
-                </table>
+                </Stack>
               </div>
             )}
           </Paged>

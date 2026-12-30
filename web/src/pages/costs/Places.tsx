@@ -14,6 +14,7 @@ import {
   Text,
   useBranches,
   useCanEdit,
+  Stack,
 } from '../../components/ui';
 import { addDays, api, date, today, trim, useGet, useSend } from '../../lib/api';
 
@@ -73,7 +74,7 @@ export function Places() {
                 <NoMatch list={list} />
               ) : (
                 <div className="scroll">
-                  <table>
+                  <Stack amount={4}>
                     <thead>
                       <tr>
                         <Th list={list} k="name">
@@ -120,7 +121,7 @@ export function Places() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Stack>
                 </div>
               )}
               <Pager {...a} />

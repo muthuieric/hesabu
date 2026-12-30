@@ -265,7 +265,9 @@ can open it. **Tested with a stand-in for Cloudinary and its published signature
 ## Bringing in old records
 
 Settings, then **Import**, reads CSV files of customers, suppliers, products with opening stock, unpaid invoices and bills, and account balances. It recognises the column
-headings of common systems and lets you correct them. Every row is checked first, and either all of it goes in or none of it does. Old unpaid invoices go against Opening
+headings of common systems and lets you correct them. Reports from QuickBooks can go in as they are, once saved as CSV: titles, totals and footers are left out, and invoices listed under a
+customer's name are given to that customer. Dates may be day first or month first, and if the file does not show which, it asks. The layouts were rebuilt from descriptions, **not tested with a real
+QuickBooks file**. Every row is checked first, and either all of it goes in or none of it does. Old unpaid invoices go against Opening
 Balances with no VAT, because their VAT was already declared. Import people and products first, and account balances last.
 
 ## The till

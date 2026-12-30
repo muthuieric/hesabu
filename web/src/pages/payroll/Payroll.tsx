@@ -18,6 +18,7 @@ import {
   useCanSee,
   useOrg,
   VoidDialog,
+  Stack,
 } from '../../components/ui';
 import { api, download, today, useGet, useSend } from '../../lib/api';
 import { clean, Item, Items } from './PayItems';
@@ -84,7 +85,7 @@ export function Payroll() {
                     <NoMatch list={list} />
                   ) : (
                     <div className="scroll">
-                      <table>
+                      <Stack amount={5}>
                         <thead>
                           <tr>
                             <Th list={list} k="period" date>
@@ -133,7 +134,7 @@ export function Payroll() {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                      </Stack>
                     </div>
                   )}
                   <Pager {...a} />
@@ -250,7 +251,7 @@ export function PayrollRun() {
               </p>
             )}
             <div className="scroll after">
-              <table>
+              <Stack amount={7}>
                 <thead>
                   <tr>
                     <th>Employee</th>
@@ -332,7 +333,7 @@ export function PayrollRun() {
                     <td />
                   </tr>
                 </tfoot>
-              </table>
+              </Stack>
             </div>
             <table className="sums after">
               <tbody>

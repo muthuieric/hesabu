@@ -7,7 +7,7 @@ import {
   Dialog,
   Empty,
   Load,
-  Menu,
+  RowMenu,
   Money,
   Page,
   Pager,
@@ -16,6 +16,7 @@ import {
   Text,
   useAccounts,
   useCanEdit,
+  Stack,
 } from '../../components/ui';
 import { api, date, money, today, useGet, useSend } from '../../lib/api';
 
@@ -85,7 +86,7 @@ export function Assets() {
                 <NoMatch list={list} />
               ) : (
                 <div className="scroll">
-                  <table>
+                  <Stack top={1} amount={4}>
                     <thead>
                       <tr>
                         <Th list={list} k="number">
@@ -126,7 +127,7 @@ export function Assets() {
                           <td className="r">{x.status === 'active' && <Money v={x.worth} />}</td>
                           <td className="r">{x.status === 'active' && <Money v={x.next} />}</td>
                           <td className="r">
-                            <Menu label="More" className="right">
+                            <RowMenu name={x.name}>
                               <button onClick={() => setOpen({ what: 'see', a: x })}>Months posted</button>
                               {edit && x.status === 'active' && <button onClick={() => setOpen({ what: 'edit', a: x })}>Edit</button>}
                               {edit && x.status === 'active' && (
@@ -142,12 +143,12 @@ export function Assets() {
                                   Delete
                                 </button>
                               )}
-                            </Menu>
+                            </RowMenu>
                           </td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Stack>
                 </div>
               )}
               <Pager {...a} />

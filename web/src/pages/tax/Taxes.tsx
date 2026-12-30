@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Dialog, Empty, Load, Money, Page, Problem, Select, Text, useAccounts, useCanEdit, useOrg } from '../../components/ui';
+import { Dialog, Empty, Load, Money, Page, Problem, Select, Text, useAccounts, useCanEdit, useOrg, Stack } from '../../components/ui';
 import { api, date, monthRange, today, useGet, useSend } from '../../lib/api';
 import { TaxCalendar } from './TaxCalendar';
 
@@ -31,10 +31,10 @@ export function Taxes() {
             return (
               <>
                 {some.length === 0 ? (
-                  <Empty>No wages or withheld taxes are waiting to be paid.</Empty>
+                  <Empty small>No wages or withheld taxes are waiting to be paid.</Empty>
                 ) : (
                   <div className="scroll">
-                    <table>
+                    <Stack amount={2}>
                       <thead>
                         <tr>
                           <th>What</th>
@@ -57,7 +57,7 @@ export function Taxes() {
                           </tr>
                         ))}
                       </tbody>
-                    </table>
+                    </Stack>
                   </div>
                 )}
                 <section className="after">
@@ -164,10 +164,10 @@ function Withheld() {
       <Load q={q}>
         {(rows) =>
           rows.length === 0 ? (
-            <Empty>No tax was withheld in these dates.</Empty>
+            <Empty small>No tax was withheld in these dates.</Empty>
           ) : (
             <div className="scroll">
-              <table>
+              <Stack top={1} amount={4}>
                 <thead>
                   <tr>
                     <th>Date</th>
@@ -198,7 +198,7 @@ function Withheld() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </Stack>
             </div>
           )
         }

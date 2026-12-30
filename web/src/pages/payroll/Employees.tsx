@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { arrange, Filters, NoMatch, Pick, Th, useList } from '../../components/list';
-import { Badge, Dialog, Empty, Load, Money, Page, Pager, Problem, Select, Text, useCanEdit, PIN } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Page, Pager, Problem, Select, Text, useCanEdit, PIN, Stack } from '../../components/ui';
 import { api, date, today, useGet, useSend } from '../../lib/api';
 import { Files } from '../sales/document-dialogs';
 import { clean, Item, Items } from './PayItems';
@@ -60,7 +60,7 @@ export function Employees() {
                     <NoMatch list={list} />
                   ) : (
                     <div className="scroll">
-                      <table>
+                      <Stack top={1} amount={5}>
                         <thead>
                           <tr>
                             <Th list={list} k="no">
@@ -109,7 +109,7 @@ export function Employees() {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                      </Stack>
                     </div>
                   )}
                   <Pager {...a} />

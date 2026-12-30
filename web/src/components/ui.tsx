@@ -1,4 +1,4 @@
-import { createContext, FormEvent, KeyboardEvent, ReactNode, useContext, useEffect, useId, useRef, useState } from 'react';
+import { createContext, FormEvent, KeyboardEvent, ReactNode, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { t as say } from '../lib/i18n';
@@ -566,7 +566,54 @@ export const PHONE = {
   maxLength: 40,
 };
 
-export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>;
+/** The picture of the section someone is in, for pages with nothing on them yet. */
+export const PictureContext = createContext<ReactNode>(null);
+/** A page with nothing on it yet, or, with `small`, one part of a page. */
+export const Empty = ({ small = false, children }: { small?: boolean; children: ReactNode }) => {
+  const picture = useContext(PictureContext);
+  return small || !picture ? (
+    <div className="empty small">{children}</div>
+  ) : (
+    <div className="empty whole">
+      {picture}
+      <div>{children}</div>
+    </div>
+  );
+};
+/**
+ * A table that turns into cards on a phone, so nothing has to be dragged sideways. `top` and `amount` are the columns, counted from 0, that head each card.
+ * The other cells show their column's heading, read from the table itself so that it is said once and in the language chosen.
+ */
+export function Stack({ top = 0, amount = -1, children }: { top?: number; amount?: number; children: ReactNode }) {
+  const box = useRef<HTMLTableElement>(null);
+  useLayoutEffect(() => {
+    const heads = [...box.current!.querySelectorAll('thead th')];
+    for (const row of box.current!.querySelectorAll<HTMLTableRowElement>('tbody > tr, tfoot > tr')) {
+      let at = 0;
+      for (const cell of row.cells) {
+        const has = (n: number) => n >= at && n < at + cell.colSpan,
+          head = heads[at];
+        const blank = !cell.textContent!.trim() && !cell.querySelector('input, button, img, svg');
+        cell.dataset.cell = blank
+          ? 'none'
+          : has(top)
+            ? 'top'
+            : has(amount)
+              ? 'amount'
+              : !head || head.querySelector('.sr')
+                ? 'act'
+                : 'more';
+        cell.dataset.head = head?.textContent?.trim() ?? '';
+        at += cell.colSpan;
+      }
+    }
+  });
+  return (
+    <table className="deck" ref={box}>
+      {children}
+    </table>
+  );
+}
 export const Money = ({ v }: { v: string | null }) => (
   <span className={`num${v?.startsWith('-') ? ' neg' : v && !/[1-9]/.test(v) ? ' zero' : ''}`}>{money(v)}</span>
 );

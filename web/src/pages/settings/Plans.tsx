@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { Badge, Dialog, Field, Load, Money, Problem, Select, Text, PHONE } from '../../components/ui';
+import { Badge, Dialog, Field, Load, Money, Problem, Select, Text, PHONE, Stack } from '../../components/ui';
 import { Rows, Th } from '../../components/list';
 import { api, date, money, queryClient, today, trim, useGet, useSend } from '../../lib/api';
 import { t } from '../../lib/i18n';
@@ -470,7 +470,7 @@ export function PlansAdmin() {
             >
               {(rows, list) => (
                 <div className="scroll">
-                  <table>
+                  <Stack>
                     <thead>
                       <tr>
                         <Th list={list} k="name">
@@ -514,7 +514,7 @@ export function PlansAdmin() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </Stack>
                 </div>
               )}
             </Rows>

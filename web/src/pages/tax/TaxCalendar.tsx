@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Dialog, Empty, Load, Money, Problem, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Badge, Dialog, Empty, Load, Money, Problem, Text, useCanEdit, useOrg, Stack } from '../../components/ui';
 import { api, date, today, useGet, useSend } from '../../lib/api';
 interface Duty {
   tax: string;
@@ -24,7 +24,7 @@ export function TaxCalendar() {
   const undo = useSend((d: Duty) => api('PUT', '/taxes/calendar', { tax: d.tax, period: d.period, filedOn: null, reference: null }));
   const table = (rows: Duty[]) => (
     <div className="scroll">
-      <table>
+      <Stack amount={3}>
         <thead>
           <tr>
             <th>Return</th>
@@ -76,7 +76,7 @@ export function TaxCalendar() {
             </tr>
           ))}
         </tbody>
-      </table>
+      </Stack>
     </div>
   );
   return (
@@ -89,7 +89,7 @@ export function TaxCalendar() {
             done = all.filter((d) => d.filed_on);
           return (
             <>
-              {open.length === 0 ? <Empty>No returns are due in the next 35 days.</Empty> : table(open)}
+              {open.length === 0 ? <Empty small>No returns are due in the next 35 days.</Empty> : table(open)}
               {done.length > 0 && (
                 <details className="after">
                   <summary>Filed lately ({done.length})</summary>

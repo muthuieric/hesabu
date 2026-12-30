@@ -5,7 +5,7 @@ import {
   Dialog,
   Empty,
   Load,
-  Menu,
+  RowMenu,
   Money,
   Page,
   Pager,
@@ -15,6 +15,7 @@ import {
   useAccounts,
   useCanEdit,
   VoidDialog,
+  Stack,
 } from '../../components/ui';
 import { api, Decimal, isNumber, today, useGet, useSend } from '../../lib/api';
 
@@ -70,7 +71,7 @@ export function Loans() {
                 <NoMatch list={list} />
               ) : (
                 <div className="scroll">
-                  <table>
+                  <Stack amount={3}>
                     <thead>
                       <tr>
                         <Th list={list} k="who">
@@ -128,20 +129,20 @@ export function Loans() {
                             </td>
                             <td className="r nowrap">
                               {edit && !done && (
-                                <Menu label="More" className="right">
+                                <RowMenu name={`${l.employee}, ${l.name}`}>
                                   <button onClick={() => setOpen({ what: 'edit', l })}>Change or stop</button>
                                   {ours(l.kind) && <button onClick={() => setOpen({ what: 'repay', l })}>Record a repayment</button>}
                                   <button className="late" onClick={() => setOpen({ what: 'cancel', l })}>
                                     Remove, it was a mistake
                                   </button>
-                                </Menu>
+                                </RowMenu>
                               )}
                             </td>
                           </tr>
                         );
                       })}
                     </tbody>
-                  </table>
+                  </Stack>
                 </div>
               )}
               <Pager {...a} />
