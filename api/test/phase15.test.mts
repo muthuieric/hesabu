@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { join, require, Session, setup, startTestApp } from './helper.mts';
+import { createHmac } from 'node:crypto';
+import { join, PASSWORD, require, Session, setup, startTestApp } from './helper.mts';
 
 const boss = new Session(),
   other = new Session(),
@@ -23,7 +24,8 @@ let run: any,
   who = '';
 const status = async (s: Session, m: string, p: string, b?: unknown) => (await s.call(m, p, b)).status;
 const bal = async (name: string) => (await boss.ok('GET', '/accounts')).find((a: any) => a.name === name)?.balance;
-const cardSettings = (o: object = {}) => boss.ok('PUT', '/cards/settings', { secretKey: LIVE, isOn: true, feeAccountId: fees, ...o });
+const cardSettings = (o: object = {}) =>
+  boss.ok('PUT', '/cards/settings', { password: PASSWORD, secretKey: LIVE, isOn: true, feeAccountId: fees, ...o });
 const success = (ref: string, o: object = {}) => {
   const p = opened.find((x) => x.reference === ref);
   pays.set(ref, {
@@ -55,8 +57,16 @@ const start = async (t: string) => {
 };
 const check = (t: string, reference: string) => customer.ok('POST', `/shared/${t}/card/check`, { reference });
 const hook = async () => new URL((await boss.ok('GET', '/cards/settings')).hook).pathname.replace('/api', '');
-const tell = async (reference: string, path?: string) =>
-  (await new Session().call('POST', path ?? (await hook()), { event: 'charge.success', data: { reference, status: 'success' } })).status;
+const tell = async (reference: string, path?: string, key: string | null = LIVE) => {
+  const body = JSON.stringify({ event: 'charge.success', data: { reference, status: 'success' } }),
+    signed = key && createHmac('sha512', key).update(body).digest('hex');
+  const r = await fetch(`${run.base}/api${path ?? (await hook())}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(signed ? { 'x-paystack-signature': signed } : {}) },
+    body,
+  });
+  return r.status;
+};
 
 before(async () => {
   fake = createServer((q, r) => {
@@ -113,7 +123,7 @@ test('only the owner connects Paystack, with a key that works, and the key never
   const { t } = await invoice();
   assert.equal((await customer.ok('GET', `/shared/${t}`)).card, null, 'not offered before it is connected');
   assert.equal(await status(customer, 'POST', `/shared/${t}/card`, { email: 'a@b.co' }), 400);
-  const put = (s: Session, o: object) => status(s, 'PUT', '/cards/settings', { isOn: true, feeAccountId: fees, ...o });
+  const put = (s: Session, o: object) => status(s, 'PUT', '/cards/settings', { password: PASSWORD, isOn: true, feeAccountId: fees, ...o });
   assert.equal(await put(seller, { secretKey: LIVE }), 403);
   assert.equal(await put(boss, {}), 400);
   assert.equal(await put(boss, { secretKey: 'pk_live_abcdefghij1234' }), 400);

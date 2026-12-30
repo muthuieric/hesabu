@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Empty, LinkButton, Load, Page, Problem, Select, useAccounts, useCanEdit, useOrg } from '../../components/ui';
+import { Empty, LinkButton, Load, Page, Problem, Select, useAccounts, useCanEdit, useCanSee, useOrg } from '../../components/ui';
 import { api, Decimal, isNumber, money, today, trim, useGet, useSend } from '../../lib/api';
 
 interface Row {
@@ -14,8 +14,9 @@ export function Budgets() {
     pad = String(org.fiscal_start_month).padStart(2, '0');
   const [year, setYear] = useState(String(y)),
     q = useGet<{ months: string[]; rows: Row[] }>(`/budgets?start=${year}-${pad}`);
+  const reports = useCanSee('reports');
   return (
-    <Page title="Budgets" actions={<LinkButton to="/reports?r=budget">Compare with actual</LinkButton>}>
+    <Page title="Budgets" actions={reports && <LinkButton to="/reports?r=budget">Compare with actual</LinkButton>}>
       <div className="filters">
         <Select
           label={org.fiscal_start_month === 1 ? 'Year' : 'Year starting in'}

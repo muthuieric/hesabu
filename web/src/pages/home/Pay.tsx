@@ -120,6 +120,9 @@ export function PayNow({ at, d, title, children }: { at: string; d: any; title?:
                 send.mutate(undefined);
               }}
             >
+              {state === 'paid' && d.asked.detail && (
+                <p className="notice good">The test payment worked. No money moved, and nothing was marked as paid.</p>
+              )}
               {state === 'failed' && <p className="notice warn">The last try did not go through. {d.asked.detail}</p>}
               <Text label="M-Pesa number" value={phone} set={setPhone} required {...PHONE} autoComplete="tel" placeholder="0712 345 678" />
               <Problem error={send.error} />

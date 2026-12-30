@@ -53,6 +53,7 @@ before(async () => {
   await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
   process.env.DARAJA_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
   process.env.APP_SECRET = 'x'.repeat(40);
+  process.env.MPESA_ADDRESSES = '127.0.0.1, 10.0.0.0/8';
   process.env.PUBLIC_URL = 'https://books.example.test';
   run = await startTestApp();
   const { Client } = require('pg');
@@ -63,7 +64,8 @@ before(async () => {
   const a = await boss.ok('GET', '/accounts');
   sale = a.find((x: any) => x.code === '4000').id;
   await boss.ok('PUT', '/mpesa/settings', {
-    environment: 'sandbox',
+    environment: 'production',
+    password: 'a-long-password',
     kind: 'paybill',
     shortcode: '600100',
     accountId: a.find((x: any) => x.code === '1000').id,
@@ -74,7 +76,13 @@ before(async () => {
   await admin.query(`UPDATE users SET is_operator = (email = 'boss@test.local')`);
   small = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '800', months: 1, maxPeople: 2 })).id;
   big = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '8000', months: 12, maxPeople: 2 })).id;
-  await boss.ok('PUT', '/operator/billing/settings', { isOn: true, trialDays: 10, graceDays: 0, billingOrgId: boss.org });
+  await boss.ok('PUT', '/operator/billing/settings', {
+    password: 'a-long-password',
+    isOn: true,
+    trialDays: 10,
+    graceDays: 0,
+    billingOrgId: boss.org,
+  });
   await setup(shop, 'shop');
 });
 after(async () => {

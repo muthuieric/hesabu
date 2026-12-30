@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Month, MonthChart } from '../../components/MonthChart';
-import { LinkButton, Load, Page, useCanEdit, useOrg } from '../../components/ui';
+import { LinkButton, Load, Page, useCanEdit, useCanSee, useOrg } from '../../components/ui';
 import { date, Decimal, money, today, useGet } from '../../lib/api';
 import { jobs, many } from './jobs';
 import { t } from '../../lib/i18n';
@@ -123,6 +123,8 @@ const hello = () => {
 export function Dashboard({ name }: { name: string }) {
   const org = useOrg(),
     edit = useCanEdit('sales'),
+    reports = useCanSee('reports'),
+    books = useCanSee('accounting'),
     q = useGet<Data>(`/reports/dashboard?today=${today()}`);
   return (
     <Page
@@ -144,19 +146,19 @@ export function Dashboard({ name }: { name: string }) {
               d.receivable && [
                 'Customers owe you',
                 d.receivable.open,
-                '/reports?r=receivable',
+                reports ? '/reports?r=receivable' : '/invoices?status=open',
                 d.receivable.overdueCount ? `${money(d.receivable.overdue)} is late` : 'Nothing is late',
               ],
               d.payable && [
                 'You owe suppliers',
                 d.payable.open,
-                '/reports?r=payable',
+                reports ? '/reports?r=payable' : '/bills?status=open',
                 d.payable.overdueCount ? `${money(d.payable.overdue)} is late` : 'Nothing is late',
               ],
               d.profit !== null && [
                 loss ? 'Loss this month' : 'Profit this month',
                 d.profit.replace('-', ''),
-                '/reports?r=profit-and-loss',
+                reports ? '/reports?r=profit-and-loss' : books ? '/accounts' : '/banking',
                 d.months && d.months.length > 1 ? `Last month ${before(d.months.at(-2)!)}` : 'So far, before tax',
               ],
             ].filter(Boolean) as [string, string, string, string][];

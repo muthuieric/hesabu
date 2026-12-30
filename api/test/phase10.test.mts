@@ -314,12 +314,13 @@ test('plans: a trial, paying by M-Pesa, and read-only when it runs out', async (
   assert.equal((await s.call('GET', '/operator/billing')).status, 403);
   assert.equal((await s.ok('GET', '/billing')).state, 'free', 'off by default');
   assert.equal(
-    (await op.call('PUT', '/operator/billing/settings', { isOn: true, trialDays: 14, graceDays: 5 })).status,
+    (await op.call('PUT', '/operator/billing/settings', { password: 'a-long-password', isOn: true, trialDays: 14, graceDays: 5 })).status,
     400,
     'a plan is needed first',
   );
   const plan = (await op.ok('POST', '/operator/billing/plans', { name: 'Monthly', price: '1500', months: 1 })).id;
   await op.ok('PUT', '/operator/billing/settings', {
+    password: 'a-long-password',
     isOn: true,
     trialDays: 14,
     graceDays: 5,

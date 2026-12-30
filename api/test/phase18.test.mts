@@ -18,7 +18,8 @@ let run: any,
 const status = async (s: Session, m: string, p: string, b?: unknown) => (await s.call(m, p, b)).status;
 const billing = () => shop.ok('GET', '/billing');
 const card = (planId: string) => shop.ok('POST', '/billing/pay/card', { planId, email: 'a@test.local' });
-const connect = (secretKey: string, isOn = true) => boss.ok('PUT', '/cards/settings', { secretKey, isOn, feeAccountId: fees });
+const connect = (secretKey: string, isOn = true) =>
+  boss.ok('PUT', '/cards/settings', { password: 'a-long-password', secretKey, isOn, feeAccountId: fees });
 const day = (n: number) => new Date(Date.parse(`${now}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 
 before(async () => {
@@ -33,7 +34,13 @@ before(async () => {
   fees = (await boss.ok('GET', '/accounts')).find((a: any) => a.code === '6080').id;
   small = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '800.50', months: 1, maxPeople: 3 })).id;
   big = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '8000', months: 12 })).id;
-  await boss.ok('PUT', '/operator/billing/settings', { isOn: true, trialDays: 10, graceDays: 0, billingOrgId: boss.org });
+  await boss.ok('PUT', '/operator/billing/settings', {
+    password: 'a-long-password',
+    isOn: true,
+    trialDays: 10,
+    graceDays: 0,
+    billingOrgId: boss.org,
+  });
   await setup(shop, 'shop');
   await setup(duka, 'duka');
   await setup(books, 'books');

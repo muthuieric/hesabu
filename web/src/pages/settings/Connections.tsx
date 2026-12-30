@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Empty, LinkButton, Load, Page, Problem, Select, Text, useAccounts, useOrg, PIN } from '../../components/ui';
 import { api, date, useGet, useSend } from '../../lib/api';
@@ -65,6 +65,51 @@ function AiForm() {
   );
 }
 
+/** Money settings ask for it again, in case someone else is at an owner's open computer. */
+const Password = (p: { value: string; set: (v: string) => void }) => (
+  <Text label="Your password" type="password" autoComplete="current-password" required hint="Needed to change where money goes." {...p} />
+);
+function NewAddress({ path, children }: { path: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false),
+    [password, setPassword] = useState('');
+  const send = useSend(
+    () => api('POST', path, { password }),
+    () => {
+      setOpen(false);
+      setPassword('');
+    },
+  );
+  return (
+    <>
+      <p className="muted">{children}</p>
+      {open ? (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            send.mutate(undefined);
+          }}
+        >
+          <Text label="Your password" type="password" autoComplete="current-password" value={password} set={setPassword} required />
+          <Problem error={send.error} />
+          <div className="form-actions">
+            <button type="button" onClick={() => setOpen(false)}>
+              Cancel
+            </button>
+            <button className="primary" disabled={send.isPending}>
+              Make a new address
+            </button>
+          </div>
+        </form>
+      ) : (
+        <p>
+          <button onClick={() => setOpen(true)}>Make a new address</button>{' '}
+          {send.isSuccess && <span role="status">Done. The old address no longer works.</span>}
+        </p>
+      )}
+    </>
+  );
+}
+
 function MpesaForm() {
   const q = useGet('/mpesa/settings'),
     { bank } = useAccounts();
@@ -77,6 +122,7 @@ function MpesaForm() {
       consumerKey: '',
       consumerSecret: '',
       passkey: '',
+      password: '',
     }),
     set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
   const s = q.data?.settings;
@@ -93,7 +139,7 @@ function MpesaForm() {
   }, [s]);
   const save = useSend(
       () => api('PUT', '/mpesa/settings', f),
-      () => setF((x) => ({ ...x, consumerKey: '', consumerSecret: '', passkey: '' })),
+      () => setF((x) => ({ ...x, consumerKey: '', consumerSecret: '', passkey: '', password: '' })),
     ),
     reg = useSend(() => api('POST', '/mpesa/register'));
   const saved = s ? 'Saved. Leave empty to keep it.' : undefined;
@@ -168,6 +214,7 @@ function MpesaForm() {
                 required={!s}
                 hint={saved}
               />
+              <Password value={f.password} set={set('password')} />
               <Problem error={save.error} />
               <div className="form-actions">
                 {save.isSuccess && <span role="status">Saved</span>}
@@ -187,6 +234,12 @@ function MpesaForm() {
                   {s.registered_at ? 'Register again' : 'Register with Safaricom'}
                 </button>
                 <Problem error={reg.error} />
+                {s.environment !== 'production' && (
+                  <p>In test mode nothing enters your books. Choose Live when Safaricom has approved you.</p>
+                )}
+                <NewAddress path="/mpesa/new-address">
+                  Safaricom sends payment messages to a secret address. If someone may have seen it, make a new one.
+                </NewAddress>
               </>
             )}
           </>
@@ -201,15 +254,15 @@ function CardForm() {
     { all, bank, spend } = useAccounts(),
     s = q.data?.settings,
     usual = all.find((a) => a.code === '6080')?.id ?? '';
-  const [f, setF] = useState({ secretKey: '', accountId: '', feeAccountId: '', isOn: true }),
-    set = (k: 'secretKey' | 'accountId' | 'feeAccountId') => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  const [f, setF] = useState({ secretKey: '', accountId: '', feeAccountId: '', isOn: true, password: '' }),
+    set = (k: 'secretKey' | 'accountId' | 'feeAccountId' | 'password') => (v: string) => setF((x) => ({ ...x, [k]: v }));
   useEffect(() => {
     if (s) setF((x) => ({ ...x, accountId: s.accountId, feeAccountId: s.feeAccountId, isOn: s.isOn }));
     else if (usual) setF((x) => ({ ...x, feeAccountId: x.feeAccountId || usual }));
   }, [s, usual]);
   const save = useSend(
     () => api('PUT', '/cards/settings', { ...f, accountId: f.accountId || null }),
-    () => setF((x) => ({ ...x, secretKey: '' })),
+    () => setF((x) => ({ ...x, secretKey: '', password: '' })),
   );
   return (
     <details className="fold">
@@ -261,6 +314,7 @@ function CardForm() {
                 <input type="checkbox" checked={f.isOn} onChange={(e) => setF({ ...f, isOn: e.target.checked })} /> Offer card payment on
                 invoice links
               </label>
+              <Password value={f.password} set={set('password')} />
               <Problem error={save.error} />
               <div className="form-actions">
                 {save.isSuccess && <span role="status">Saved</span>}
@@ -278,6 +332,9 @@ function CardForm() {
                 <p>
                   <code>{d.hook}</code>
                 </p>
+                <NewAddress path="/cards/new-address">
+                  If someone may have seen this address, make a new one and give it to Paystack in place of the old one.
+                </NewAddress>
               </>
             )}
           </>

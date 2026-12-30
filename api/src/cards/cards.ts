@@ -16,13 +16,18 @@ import {
   Post,
   Put,
   Query,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { SkipThrottle } from '@nestjs/throttler';
-import { createHash, randomBytes } from 'node:crypto';
+import type { Request } from 'express';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
+import { Confirm, zPassword } from '../auth/confirm';
 import { Needs } from '../common/access';
 import { Org, OwnerOnly, Public, Zod, zId, zOptional } from '../common/http';
 import { every, todayHere } from '../common/jobs';
+import { Limits, network } from '../common/limits';
 import { dec, str } from '../common/money';
 import { listFields, orderBy, paging, Where } from '../common/paging';
 import { open, seal } from '../common/secrets';
@@ -40,6 +45,7 @@ const Settings = z.object({
   /** Empty makes an account called Paystack Balance. */
   accountId: zId.nullish(),
   feeAccountId: zId,
+  password: zPassword,
 });
 const List = z.object({ ...listFields, show: z.enum(['test']).optional() });
 const SORT = { date: 'p.paid_on', invoice: 'd.number', contact: 'lower(c.name)', number: 'y.number', fee: 'p.fee', amount: 'p.amount' };
@@ -253,6 +259,12 @@ export class Cards implements OnApplicationBootstrap, OnModuleDestroy {
     const r = (await this.db.pool.query('SELECT * FROM card_hook($1)', [hash(token)])).rows[0];
     return r ? { userId: r.user_id, orgId: r.org_id, role: 'accountant' } : null;
   }
+  /** Paystack signs each message with the business's own secret key, so only Paystack can have written it. */
+  async signed(ctx: Ctx, raw: Buffer | undefined, signature: unknown) {
+    const s = await this.db.run({ ...ctx, readOnly: true }, (tx) => this.settings(tx));
+    if (!s || !raw || typeof signature !== 'string' || !/^[0-9a-f]{128}$/i.test(signature)) return false;
+    return timingSafeEqual(createHmac('sha512', s.key).update(raw).digest(), Buffer.from(signature, 'hex'));
+  }
 }
 
 /** One payment is for an invoice, a quote's deposit or a whole account. Subscription money has no customer. */
@@ -267,6 +279,7 @@ export class CardsController {
     private readonly db: Db,
     private readonly cards: Cards,
     private readonly ledger: Ledger,
+    private readonly confirm: Confirm,
   ) {}
 
   @Get('settings')
@@ -284,13 +297,16 @@ export class CardsController {
   @OwnerOnly()
   @Put('settings')
   async save(@Org() ctx: Ctx, @Body(new Zod(Settings)) b: z.infer<typeof Settings>) {
+    await this.confirm.password(ctx.userId, b.password);
     if (b.secretKey) {
       if (/^pk_/.test(b.secretKey)) throw new BadRequestException('That is the public key. Enter the secret key, which starts with sk_.');
       if (!/^sk_(test|live)_\w{10,}$/.test(b.secretKey))
         throw new BadRequestException('A Paystack secret key starts with sk_live_ or sk_test_.');
+      if (b.secretKey.startsWith('sk_live_') && env.publicUrl && !env.publicUrl.startsWith('https://'))
+        throw new BadRequestException('Live cards need a secure address. Set PUBLIC_URL in api/.env to one that starts with https://.');
       await checkKey(b.secretKey);
     }
-    return this.db.run(ctx, async (tx) => {
+    const mode = await this.db.run(ctx, async (tx) => {
       if ((await tx.query('SELECT currency FROM organizations WHERE id = current_org()')).rows[0].currency !== 'KES')
         throw new BadRequestException('Card payments work only for a business that keeps its books in Kenyan shillings.');
       const old = (await tx.query('SELECT * FROM card_settings FOR UPDATE')).rows[0];
@@ -327,6 +343,26 @@ export class CardsController {
         ],
       );
       await audit(tx, ctx, 'updated', 'card connection', null, { mode: live ? 'live' : 'test', on: b.isOn });
+      return live ? 'live' : 'test';
+    });
+    void this.confirm.tellOwners(
+      ctx,
+      'card connection',
+      `${b.secretKey ? 'A new Paystack key was saved. ' : ''}Card payments are ${b.isOn ? `on, in ${mode} mode` : 'off'}.`,
+    );
+    return { ok: true };
+  }
+  /** For when the secret address may have been seen by someone. Payments are still found without it, a few minutes later. */
+  @OwnerOnly()
+  @HttpCode(200)
+  @Post('new-address')
+  async renew(@Org() ctx: Ctx, @Body(new Zod(z.object({ password: zPassword }))) b: { password: string }) {
+    await this.confirm.password(ctx.userId, b.password);
+    const token = randomBytes(32).toString('base64url');
+    return this.db.run(ctx, async (tx) => {
+      const r = await tx.query('UPDATE card_settings SET hook_token = $1, hook_hash = $2', [seal(token), hash(token)]);
+      if (!r.rowCount) throw new BadRequestException('Connect Paystack first.');
+      await audit(tx, ctx, 'made a new address for', 'card connection', null);
       return { ok: true };
     });
   }
@@ -400,19 +436,25 @@ export class CardsController {
   }
 }
 
-/** Where Paystack says something happened. The message is only a hint to go and ask Paystack, so a forged one can do nothing. */
+/** Where Paystack says something happened. It must carry Paystack's signature, and even then it is only a hint to go and ask Paystack, so a forged one can do nothing. */
 @Public()
 @SkipThrottle()
 @Controller('hooks/:token/paystack')
 export class CardHooks {
-  constructor(private readonly cards: Cards) {}
+  constructor(
+    private readonly cards: Cards,
+    private readonly limits: Limits,
+  ) {}
   /** An error here makes Paystack send the message again later, and the background job asks as well. */
   @Public()
   @HttpCode(200)
   @Post()
-  async take(@Param('token') token: string, @Body() b: any) {
+  async take(@Req() req: Request & { raw?: Buffer }, @Param('token') token: string, @Body() b: any) {
+    this.limits.use(`hooks:${network(req.ip)}`, 300, 60);
     const ctx = await this.cards.owner(token);
     if (!ctx) throw new NotFoundException('Not found.');
+    if (!(await this.cards.signed(ctx, req.raw, req.headers['x-paystack-signature'])))
+      throw new UnauthorizedException('This message is not signed by Paystack.');
     const reference = b?.data?.reference;
     if (b?.event === 'charge.success' && typeof reference === 'string' && UUID.test(reference))
       await this.cards.check(ctx, reference).catch((e) => {

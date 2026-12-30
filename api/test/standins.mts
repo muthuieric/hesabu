@@ -63,6 +63,7 @@ export async function startStandIns() {
   await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok));
   process.env.DARAJA_BASE_URL = process.env.PAYSTACK_BASE_URL = `http://127.0.0.1:${(server.address() as any).port}`;
   process.env.APP_SECRET = 'x'.repeat(40);
+  process.env.MPESA_ADDRESSES = '127.0.0.1, 10.0.0.0/8'; // where test messages come from
   process.env.PUBLIC_URL = 'https://books.example.test';
   return server;
 }

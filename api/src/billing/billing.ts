@@ -12,6 +12,7 @@ import {
   Put,
 } from '@nestjs/common';
 import { z } from 'zod';
+import { Confirm } from '../auth/confirm';
 import type { AppUser } from '../auth/sessions';
 import { AnyMember } from '../common/access';
 import { Org, SignedIn, User, zDate, zId, zMoney, zName, Zod, zOptional } from '../common/http';
@@ -104,6 +105,8 @@ const Settings = z.object({
   graceDays: z.number().int().min(0).max(90),
   howToPay: zOptional(500),
   billingOrgId: zId.nullish(),
+  /** Needed only when this changes where subscription money goes. */
+  password: z.string().max(200).nullish(),
 });
 const Paid = z.object({ planId: zId, amount: zMoney, reference: zOptional(60), paidOn: zDate });
 const Set_ = z
@@ -113,7 +116,10 @@ const Set_ = z
 /** For the person who runs this server: plans, and which business has paid. It shows names and dates, and never anyone's books. */
 @Controller('operator/billing')
 export class OperatorBillingController {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly confirm: Confirm,
+  ) {}
   private as<T>(u: AppUser, work: Parameters<Db['run']>[1]) {
     if (!u.operator) throw new ForbiddenException('Only the person who runs this server can do this.');
     return this.db.run({ role: 'operator', userId: u.id }, work) as Promise<T>;
@@ -160,7 +166,15 @@ export class OperatorBillingController {
   }
   @SignedIn()
   @Put('settings')
-  settings(@User() u: AppUser, @Body(new Zod(Settings)) b: z.infer<typeof Settings>) {
+  async settings(@User() u: AppUser, @Body(new Zod(Settings)) b: z.infer<typeof Settings>) {
+    const old = await this.as<{ how_to_pay: string | null; billing_org_id: string | null }>(
+      u,
+      async (tx) => (await tx.query('SELECT how_to_pay, billing_org_id FROM billing_settings')).rows[0],
+    );
+    if ((old.how_to_pay ?? '') !== (b.howToPay ?? '') || old.billing_org_id !== (b.billingOrgId ?? null)) {
+      if (!b.password) throw new BadRequestException('Enter your password to change where subscription money goes.');
+      await this.confirm.password(u.id, b.password);
+    }
     return this.as(u, async (tx) => {
       if (b.isOn && !(await tx.query('SELECT 1 FROM plans WHERE is_active')).rowCount) throw new BadRequestException('Add a plan first.');
       if (

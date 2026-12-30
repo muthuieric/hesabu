@@ -74,7 +74,8 @@ before(async () => {
   acc = await boss.ok('GET', '/accounts');
   vat = (await boss.ok('GET', '/tax-rates')).find((r: any) => Number(r.rate) === 16).id;
   await boss.ok('PUT', '/mpesa/settings', {
-    environment: 'sandbox',
+    environment: 'production',
+    password: 'a-long-password',
     kind: 'paybill',
     shortcode: '600100',
     accountId: account('1010'),
@@ -82,7 +83,7 @@ before(async () => {
     consumerSecret: 'secret',
     passkey: 'pass',
   });
-  await boss.ok('PUT', '/cards/settings', { secretKey: LIVE, isOn: true, feeAccountId: account('6080') });
+  await boss.ok('PUT', '/cards/settings', { password: 'a-long-password', secretKey: LIVE, isOn: true, feeAccountId: account('6080') });
 });
 after(async () => {
   await admin?.end();

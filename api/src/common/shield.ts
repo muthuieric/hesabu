@@ -1,6 +1,7 @@
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { json, raw, type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
+import type { IncomingMessage, ServerResponse } from 'node:http';
 import { env } from '../env';
 import { CDN } from './cloudinary';
 
@@ -42,7 +43,7 @@ export function shield(app: NestExpressApplication) {
     }),
   );
   app.use((_: Request, res: Response, next: NextFunction) => {
-    res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), microphone=(), payment=(), usb=(), browsing-topics=()');
+    res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), microphone=(), payment=(), usb=()');
     next();
   });
   // Business figures are never written to a browser's disk, which matters on shared computers.
@@ -64,5 +65,10 @@ export function shield(app: NestExpressApplication) {
   // Large messages are only read where they are expected, so a stranger cannot fill the memory.
   app.use(['/api/banking', '/api/import'], json({ limit: '4mb' })); // a 5,000-row bank statement, or a long list of customers
   app.use(['/api/files', '/api/orgs/current/logo'], raw({ type: ['image/*', 'application/pdf'], limit: '5mb' }));
+  // Paystack signs the exact bytes it sent, so they are kept beside the parsed message.
+  app.use(
+    '/api/hooks',
+    json({ limit: '100kb', verify: (req: IncomingMessage & { raw?: Buffer }, _: ServerResponse, bytes: Buffer) => void (req.raw = bytes) }),
+  );
   app.use('/api', json({ limit: '400kb' }));
 }

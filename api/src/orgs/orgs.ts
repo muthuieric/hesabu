@@ -23,6 +23,7 @@ import { z } from 'zod';
 import { allowed, AnyMember, Needs } from '../common/access';
 import { Org, OwnerOnly, SignedIn, User, zDate, zId, zName, Zod, zOptional, zPhone, zPin } from '../common/http';
 import { listFields, paging, Where } from '../common/paging';
+import { Confirm } from '../auth/confirm';
 import { audit, Ctx, Db } from '../db/db.service';
 import { Invites } from '../auth/invites';
 import { logoUrl, removeLogo, storeLogo } from '../common/cloudinary';
@@ -120,6 +121,7 @@ export class OrgsController {
     private readonly db: Db,
     private readonly orgs: Orgs,
     private readonly invites: Invites,
+    private readonly confirm: Confirm,
   ) {}
 
   @SignedIn()
@@ -134,15 +136,19 @@ export class OrgsController {
 
   @OwnerOnly()
   @Patch('current')
-  update(@Org() ctx: Ctx, @Body(new Zod(Update)) b: z.infer<typeof Update>) {
-    return this.db.run(ctx, async (tx) => {
+  async update(@Org() ctx: Ctx, @Body(new Zod(Update)) b: z.infer<typeof Update>) {
+    const moved = await this.db.run(ctx, async (tx) => {
+      const old = (await tx.query('SELECT payment_details FROM organizations WHERE id = $1 FOR UPDATE', [ctx.orgId])).rows[0];
       await tx.query(
         'UPDATE organizations SET name = $2, tax_pin = $3, lock_date = $4, email = $5, phone = $6, address = $7, payment_details = $8 WHERE id = $1',
         [ctx.orgId, b.name, b.taxPin, b.lockDate, b.email, b.phone, b.address, b.paymentDetails],
       );
       await audit(tx, ctx, 'updated', 'business', ctx.orgId, b);
-      return { ok: true };
+      return (old.payment_details ?? '') !== (b.paymentDetails ?? '');
     });
+    // Printed on every invoice, so a quiet change here would send customers' money elsewhere.
+    if (moved) void this.confirm.tellOwners(ctx, 'payment details', `Invoices now say:\n${b.paymentDetails || '(nothing)'}`);
+    return { ok: true };
   }
 
   /** Which taxes the business is registered for. This decides what the tax calendar shows. */

@@ -143,6 +143,15 @@ export const SW: Record<string, string> = {
   'New password': 'Nenosiri jipya',
   'Current password': 'Nenosiri la sasa',
   'Your password': 'Nenosiri lako',
+  'Needed to change where money goes.': 'Linahitajika kubadilisha mahali pesa zinaenda.',
+  'Make a new address': 'Tengeneza anwani mpya',
+  'Done. The old address no longer works.': 'Tayari. Anwani ya zamani haifanyi kazi tena.',
+  'Safaricom sends payment messages to a secret address. If someone may have seen it, make a new one.':
+    'Safaricom hutuma ujumbe wa malipo kwa anwani ya siri. Ikiwa mtu ameiona, tengeneza mpya.',
+  'If someone may have seen this address, make a new one and give it to Paystack in place of the old one.':
+    'Ikiwa mtu ameiona anwani hii, tengeneza mpya na uipe Paystack badala ya ile ya zamani.',
+  'In test mode nothing enters your books. Choose Live when Safaricom has approved you.':
+    'Katika hali ya majaribio hakuna kinachoingia kwenye vitabu vyako. Chagua Live Safaricom ikishakuidhinisha.',
   'Credit limit': 'Kikomo cha mkopo',
   Barcode: 'Msimbopau',
   Code: 'Msimbo',

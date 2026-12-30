@@ -23,6 +23,7 @@ import { Banking, BankingController } from './banking/banking';
 import { BudgetsController } from './budgets/budgets';
 import { CacheInterceptor } from './common/cache';
 import { ErrorFilter, Public } from './common/http';
+import { Confirm } from './auth/confirm';
 import { AddressGuard, Limits } from './common/limits';
 import { ContactsController } from './contacts/contacts';
 import { AccountLinkController, AccountLinks, AccountPageController } from './contacts/account';
@@ -159,6 +160,7 @@ const all = Object.values(AREAS);
   providers: [
     Db,
     Limits,
+    Confirm,
     ...all.flatMap((a) => a.providers),
     { provide: APP_GUARD, useClass: AddressGuard },
     { provide: APP_GUARD, useClass: AccessGuard },

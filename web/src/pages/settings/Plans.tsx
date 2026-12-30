@@ -334,7 +334,7 @@ export function PlansAdmin() {
   const q = useGet('/operator/billing'),
     [plan, setPlan] = useState<any>(null),
     [biz, setBiz] = useState<any>(null);
-  const [s, setS] = useState({ isOn: false, trialDays: '30', graceDays: '7', howToPay: '', billingOrgId: '' });
+  const [s, setS] = useState({ isOn: false, trialDays: '30', graceDays: '7', howToPay: '', billingOrgId: '', password: '' });
   useEffect(() => {
     const x = q.data?.settings;
     if (x)
@@ -344,6 +344,7 @@ export function PlansAdmin() {
         graceDays: String(x.grace_days),
         howToPay: x.how_to_pay ?? '',
         billingOrgId: x.billing_org_id ?? '',
+        password: '',
       });
   }, [q.data?.settings]);
   const save = useSend((isOn: boolean) =>
@@ -353,8 +354,11 @@ export function PlansAdmin() {
       graceDays: Number(s.graceDays),
       howToPay: s.howToPay,
       billingOrgId: s.billingOrgId || null,
+      password: s.password || null,
     }),
   );
+  const saved = q.data?.settings,
+    moves = !!saved && (s.howToPay.trim() !== (saved.how_to_pay ?? '') || s.billingOrgId !== (saved.billing_org_id ?? ''));
   return (
     <Load q={q}>
       {(d) => (
@@ -412,6 +416,17 @@ export function PlansAdmin() {
                 once. A till cannot carry an account number. If it has a live Paystack key there, businesses can also pay by card. That
                 money then waits under Sales, Payments, Card payments, for you to put in your own books.
               </p>
+              {moves && (
+                <Text
+                  label="Your password"
+                  type="password"
+                  autoComplete="current-password"
+                  hint="Needed to change where money goes."
+                  value={s.password}
+                  set={(password) => setS({ ...s, password })}
+                  required
+                />
+              )}
               <Problem error={save.error} />
               <div className="form-actions">
                 {d.settings.is_on && (
@@ -422,7 +437,8 @@ export function PlansAdmin() {
                     Turn off
                   </button>
                 )}
-                <button className="primary" disabled={save.isPending}>
+                {!d.settings.is_on && !d.plans.some((p: any) => p.is_active) && <span className="muted">Add a plan below first.</span>}
+                <button className="primary" disabled={save.isPending || (!d.settings.is_on && !d.plans.some((p: any) => p.is_active))}>
                   {d.settings.is_on ? 'Save changes' : 'Start charging'}
                 </button>
               </div>

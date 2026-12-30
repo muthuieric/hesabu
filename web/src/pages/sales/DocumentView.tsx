@@ -16,7 +16,7 @@ import {
   VoidDialog,
 } from '../../components/ui';
 import { t as say } from '../../lib/i18n';
-import { api, date, daysTo, download, isWaiting, money, tell, trim, useGet, useSend } from '../../lib/api';
+import { api, date, daysTo, download, isWaiting, money, tell, trim, useGet, useSend, forget } from '../../lib/api';
 import { EtimsDialog } from '../tax/Etims';
 import { ConvertDialog, CreditDialog, DepositDialog, EmailDialog, Files, MpesaDialog, RemindDialog, ShareDialog } from './document-dialogs';
 import { late } from './DocumentList';
@@ -79,6 +79,7 @@ export function DocumentView({ kind }: { kind: Kind }) {
   }, [waiting]);
   const remove = useSend(async () => {
     await api('DELETE', `/documents/${id}`);
+    forget(`/documents/${id}`);
     nav(PATH[kind], { replace: true });
   });
   const d = q.data,

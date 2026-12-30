@@ -16,13 +16,17 @@ import {
   Post,
   Put,
   Query,
+  Req,
 } from '@nestjs/common';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
+import { Confirm, zPassword } from '../auth/confirm';
 import { Needs } from '../common/access';
 import { Org, OwnerOnly, Public, Zod, zId, zOptional, zText } from '../common/http';
 import { every, todayHere } from '../common/jobs';
+import { Limits, network } from '../common/limits';
 import { dec, str } from '../common/money';
 import { listFields, orderBy, paging, Where } from '../common/paging';
 import { open, seal } from '../common/secrets';
@@ -31,6 +35,7 @@ import { env } from '../env';
 import { Ledger } from '../ledger/ledger';
 import { Settle, Target, zTarget } from '../documents/settle';
 import { Payments } from '../payments/payments';
+import { fromSafaricom } from './addresses';
 import { DarajaConfig, hookBase, promptResult, pushPrompt, registerUrls } from './daraja';
 
 const Settings = z
@@ -51,6 +56,7 @@ const Settings = z
     consumerKey: zOptional(300),
     consumerSecret: zOptional(300),
     passkey: zOptional(300),
+    password: zPassword,
   })
   .refine((s) => s.kind === 'paybill' || s.till, 'Enter the till number');
 const Ask = z.object({
@@ -60,6 +66,11 @@ const Ask = z.object({
 });
 const List = z.object(listFields);
 const SORT = { date: 'm.received_on', code: 'm.trans_id', contact: 'lower(c.name)', number: 'p.number', amount: 'm.amount' };
+/** How a receipt starts its note while nobody can say it is real. */
+export const UNSURE = 'Not confirmed';
+const unsure = (ip?: string) =>
+  `${UNSURE}: this message came from ${ip ?? 'an unknown address'}, which is not a known Safaricom address. Find it on your M-Pesa statement before you record it.`;
+const TEST = 'A test payment. It is not in your books.';
 const hash = (t: string) => createHash('sha256').update(t).digest('hex');
 
 export function phoneNumber(s: string) {
@@ -192,21 +203,37 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
       ).rows[0];
       if (q.status !== 'pending') return;
       // A paybill sends the same payment twice: as the answer to the prompt, and as an ordinary receipt. Whichever comes second is linked, not recorded again.
+      const test = cfg.s.environment !== 'production';
       let rec = (
         await tx.query(
-          `SELECT m.* FROM mpesa_receipts m WHERE NOT EXISTS (SELECT 1 FROM mpesa_requests x WHERE x.receipt_id = m.id) AND
-           (m.trans_id = $1 OR ($1::text IS NULL AND m.amount = $2 AND lower(m.reference) = lower($3) AND m.created_at >= $4)) ORDER BY m.created_at LIMIT 1`,
+          `SELECT m.* FROM mpesa_receipts m WHERE NOT EXISTS (SELECT 1 FROM mpesa_requests x WHERE x.receipt_id = m.id) AND m.amount = $2 AND
+           (m.trans_id = $1 OR ($1::text IS NULL AND lower(m.reference) = lower($3) AND m.created_at >= $4 AND coalesce(m.note, '') NOT LIKE '${UNSURE}%')) ORDER BY m.created_at LIMIT 1`,
           [q.claimed, q.amount, q.number, q.created_at],
         )
       ).rows[0];
+      // A receipt number that already belongs to other money cannot be this payment's.
+      const taken = !rec && q.claimed && (await tx.query('SELECT 1 FROM mpesa_receipts WHERE trans_id = $1', [q.claimed])).rowCount;
       rec ??= (
         await tx.query(
-          'INSERT INTO mpesa_receipts (org_id, trans_id, received_on, amount, reference, payer) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
-          [ctx.orgId, q.claimed ?? `PENDING-${q.id}`, todayHere(), q.amount, q.number, q.phone],
+          'INSERT INTO mpesa_receipts (org_id, trans_id, received_on, amount, reference, payer, is_dismissed, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
+          [
+            ctx.orgId,
+            q.claimed && !taken ? q.claimed : `PENDING-${q.id}`,
+            todayHere(),
+            q.amount,
+            q.number,
+            q.phone,
+            test,
+            test ? TEST : null,
+          ],
         )
       ).rows[0];
-      await tx.query(`UPDATE mpesa_requests SET status = 'paid', detail = NULL, receipt_id = $2 WHERE id = $1`, [id, rec.id]);
-      if (!rec.payment_id)
+      await tx.query(`UPDATE mpesa_requests SET status = 'paid', detail = $3, receipt_id = $2 WHERE id = $1`, [
+        id,
+        rec.id,
+        test ? TEST : null,
+      ]);
+      if (!rec.payment_id && !test)
         await this.tryAllocate(tx, ctx, rec, q.document_id ? { documentId: q.document_id } : { contactId: q.contact_id });
     });
   }
@@ -259,7 +286,8 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
     return r ? { userId: r.user_id, orgId: r.org_id, role: 'accountant' } : null;
   }
 
-  async onPush(ctx: Ctx, body: any) {
+  /** The answer to a prompt. It only says when to ask Safaricom, and what the receipt number is if it came from Safaricom. */
+  async onPush(ctx: Ctx, body: any, sure: boolean) {
     const cb = body?.Body?.stkCallback,
       checkout = String(cb?.CheckoutRequestID ?? '');
     const items = Object.fromEntries(
@@ -271,20 +299,26 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
       ).rows[0];
       if (!r) return null;
       const receipt = String(items.MpesaReceiptNumber ?? '');
-      if (String(cb.ResultCode) === '0' && /^[A-Z0-9]{8,20}$/.test(receipt) && dec(r.amount).equals(Number(items.Amount) || 0))
+      if (sure && String(cb.ResultCode) === '0' && /^[A-Z0-9]{8,20}$/.test(receipt) && dec(r.amount).equals(Number(items.Amount) || 0))
         await tx.query('UPDATE mpesa_requests SET claimed = $2 WHERE id = $1', [r.id, receipt]);
       return r.id as string;
     });
     if (id) await this.check(ctx, id);
   }
 
-  /** Money paid straight to the paybill or till, without a prompt. */
-  async onReceipt(ctx: Ctx, b: any) {
+  /**
+   * Money paid straight to the paybill or till, without a prompt. Safaricom has no way to ask about these, so only its own addresses are
+   * believed. Anything else waits for a person and changes nothing.
+   */
+  async onReceipt(ctx: Ctx, b: any, from?: string) {
+    const sure = fromSafaricom(from);
     const id = String(b?.TransID ?? ''),
       amount = String(b?.TransAmount ?? ''),
       t = String(b?.TransTime ?? '');
     if (!/^[A-Z0-9]{8,20}$/.test(id) || !/^\d{1,10}(\.\d{1,2})?$/.test(amount) || !(Number(amount) > 0)) return;
-    const on = /^\d{14}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : todayHere();
+    const said = /^\d{14}$/.test(t) ? `${t.slice(0, 4)}-${t.slice(4, 6)}-${t.slice(6, 8)}` : '',
+      real = z.iso.date().safeParse(said).success && said <= todayHere(),
+      on = real ? said : todayHere();
     const reference =
         String(b.BillRefNumber ?? '')
           .trim()
@@ -295,14 +329,32 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
           .join(' ')
           .slice(0, 100) || null;
     await this.db.run(ctx, async (tx) => {
-      const s = (await tx.query('SELECT shortcode, till FROM mpesa_settings')).rows[0];
+      const s = (await tx.query('SELECT environment, shortcode, till FROM mpesa_settings')).rows[0];
       if (![s.shortcode, s.till].includes(String(b.BusinessShortCode))) return;
       await this.serial(tx, ctx);
       const known = (await tx.query('SELECT * FROM mpesa_receipts WHERE trans_id = $1', [id])).rows[0];
-      if (known) {
-        if (!known.payer || /^\d+$/.test(known.payer))
+      // A made-up message must not stand in the way of the real one with the same number.
+      const replace = sure && known && !known.payment_id && known.note?.startsWith(UNSURE);
+      if (known && !replace) {
+        if (sure && (!known.payer || /^\d+$/.test(known.payer)))
           await tx.query('UPDATE mpesa_receipts SET payer = coalesce($2, payer) WHERE id = $1', [known.id, payer]);
         return;
+      }
+      const keep = async (note: string | null, dismissed = false) =>
+        (
+          await tx.query(
+            `INSERT INTO mpesa_receipts (org_id, trans_id, received_on, amount, reference, payer, note, is_dismissed) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+             ON CONFLICT (org_id, trans_id) DO UPDATE SET received_on = $3, amount = $4, reference = $5, payer = $6, note = $7, is_dismissed = $8 RETURNING *`,
+            [ctx.orgId, id, on, amount, reference, payer, note, dismissed],
+          )
+        ).rows[0];
+      if (s.environment !== 'production') return void (await keep(TEST, true));
+      const typed = (await tx.query(`SELECT 1 FROM payments WHERE kind = 'received' AND status = 'posted' AND upper(reference) = $1`, [id]))
+        .rowCount;
+      if (!sure) {
+        if (typed) return;
+        this.log.warn(`A payment message came from ${from}, which is not a known Safaricom address. It waits for a person.`);
+        return void (await keep(unsure(from)));
       }
       // The prompt may have been confirmed before its receipt number was known.
       const waiting = (
@@ -312,18 +364,14 @@ export class Mpesa implements OnApplicationBootstrap, OnModuleDestroy {
         )
       ).rows[0];
       if (waiting) {
+        if (replace)
+          await tx.query(`UPDATE mpesa_receipts SET trans_id = 'REPLACED-' || id, is_dismissed = true WHERE id = $1`, [known.id]);
         await tx.query('UPDATE mpesa_receipts SET trans_id = $2, payer = coalesce($3, payer) WHERE id = $1', [waiting.id, id, payer]);
         if (waiting.payment_id) await tx.query('UPDATE payments SET reference = $2 WHERE id = $1', [waiting.payment_id, id]);
         return;
       }
-      if ((await tx.query(`SELECT 1 FROM payments WHERE kind = 'received' AND status = 'posted' AND upper(reference) = $1`, [id])).rowCount)
-        return; // typed in by hand already
-      const {
-        rows: [rec],
-      } = await tx.query(
-        'INSERT INTO mpesa_receipts (org_id, trans_id, received_on, amount, reference, payer) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *',
-        [ctx.orgId, id, on, amount, reference, payer],
-      );
+      if (typed) return; // by hand already
+      const rec = await keep(null);
       // When the person who runs Hesabu is paid for a subscription, the business that paid carries on at once.
       if ((await tx.query('SELECT subscription_receipt($1,$2,$3,$4,$5) AS ok', [ctx.orgId, reference, amount, id, on])).rows[0].ok)
         await tx.query(`UPDATE mpesa_receipts SET note = 'A Hesabu subscription. It was extended.' WHERE id = $1`, [rec.id]);
@@ -348,6 +396,7 @@ export class MpesaController {
     private readonly db: Db,
     private readonly mpesa: Mpesa,
     private readonly ledger: Ledger,
+    private readonly confirm: Confirm,
   ) {}
 
   @Get('settings')
@@ -359,8 +408,11 @@ export class MpesaController {
   }
   @OwnerOnly()
   @Put('settings')
-  save(@Org() ctx: Ctx, @Body(new Zod(Settings)) b: z.infer<typeof Settings>) {
-    return this.db.run(ctx, async (tx) => {
+  async save(@Org() ctx: Ctx, @Body(new Zod(Settings)) b: z.infer<typeof Settings>) {
+    await this.confirm.password(ctx.userId, b.password);
+    if (b.environment === 'production' && env.publicUrl && !env.publicUrl.startsWith('https://'))
+      throw new BadRequestException('Live M-Pesa needs a secure address. Set PUBLIC_URL in api/.env to one that starts with https://.');
+    await this.db.run(ctx, async (tx) => {
       await this.ledger.checkAccounts(tx, [b.accountId], (a) => a.subtype === 'bank', 'Choose the account this money arrives in.');
       const old = (await tx.query('SELECT * FROM mpesa_settings FOR UPDATE')).rows[0];
       // Secrets are never sent back to the browser. Leaving a box empty keeps the saved one.
@@ -391,16 +443,18 @@ export class MpesaController {
         ],
       );
       await audit(tx, ctx, 'updated', 'M-Pesa connection', null, { number: b.shortcode, environment: b.environment });
-      return { ok: true };
     });
+    void this.confirm.tellOwners(
+      ctx,
+      'M-Pesa connection',
+      `Customers now pay to ${b.kind} ${b.kind === 'till' ? b.till : b.shortcode}, in ${b.environment === 'production' ? 'live' : 'test'} mode.`,
+    );
+    return { ok: true };
   }
   @OwnerOnly()
   @Post('register')
   async register(@Org() ctx: Ctx) {
-    if (!env.publicUrl.startsWith('https://'))
-      throw new BadRequestException('Safaricom only sends to a public https:// address. Set PUBLIC_URL in api/.env.');
-    if (/mpesa|m-pesa|safaricom/i.test(env.publicUrl))
-      throw new BadRequestException('Safaricom rejects addresses containing "mpesa" or "safaricom". Use another domain name.');
+    this.reachable();
     const c = await this.db.run(ctx, (tx) => this.mpesa.config(tx));
     await registerUrls(c.daraja, c.hook);
     await this.db.run(ctx, async (tx) => {
@@ -408,6 +462,33 @@ export class MpesaController {
       await audit(tx, ctx, 'registered', 'M-Pesa connection', null);
     });
     return { ok: true };
+  }
+  /** For when the secret address may have been seen by someone. If Safaricom has the old one it must accept the new one first, so no payment goes missing. */
+  @OwnerOnly()
+  @HttpCode(200)
+  @Post('new-address')
+  async renew(@Org() ctx: Ctx, @Body(new Zod(z.object({ password: zPassword }))) b: { password: string }) {
+    await this.confirm.password(ctx.userId, b.password);
+    const c = await this.db.run(ctx, (tx) => this.mpesa.config(tx)),
+      token = randomBytes(32).toString('base64url');
+    if (c.s.registered_at) {
+      this.reachable();
+      await registerUrls(c.daraja, hookBase(token));
+    }
+    await this.db.run(ctx, async (tx) => {
+      await tx.query(
+        'UPDATE mpesa_settings SET hook_token = $1, hook_hash = $2, registered_at = CASE WHEN registered_at IS NOT NULL THEN now() END',
+        [seal(token), hash(token)],
+      );
+      await audit(tx, ctx, 'made a new address for', 'M-Pesa connection', null);
+    });
+    return { ok: true };
+  }
+  private reachable() {
+    if (!env.publicUrl.startsWith('https://'))
+      throw new BadRequestException('Safaricom only sends to a public https:// address. Set PUBLIC_URL in api/.env.');
+    if (/mpesa|m-pesa|safaricom/i.test(env.publicUrl))
+      throw new BadRequestException('Safaricom rejects addresses containing "mpesa" or "safaricom". Use another domain name.');
   }
 
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
@@ -485,28 +566,34 @@ export class MpesaController {
 @Controller('hooks/:token')
 export class MpesaHooks {
   private readonly log = new Logger('M-Pesa');
-  constructor(private readonly mpesa: Mpesa) {}
-  private async take(token: string, work: (ctx: Ctx) => Promise<void>) {
+  constructor(
+    private readonly mpesa: Mpesa,
+    private readonly limits: Limits,
+  ) {}
+  /** Safaricom itself is never turned away, because it may not send a payment twice. */
+  private async take(req: Request, token: string, work: (ctx: Ctx, sure: boolean) => Promise<void>) {
+    const sure = fromSafaricom(req.ip);
+    if (!sure) this.limits.use(`hooks:${network(req.ip)}`, 300, 60);
     const ctx = await this.mpesa.owner(token);
     if (!ctx) throw new NotFoundException('Not found.');
-    await work(ctx);
+    await work(ctx, sure);
     return { ResultCode: 0, ResultDesc: 'Accepted' };
   }
   /** The prompt is checked again by the background job, so a failure here loses nothing. */
   @HttpCode(200)
   @Post('push')
-  push(@Param('token') t: string, @Body() b: unknown) {
-    return this.take(t, (c) => this.mpesa.onPush(c, b).catch((e) => this.log.error(`Prompt answer: ${e?.message}`)));
+  push(@Req() req: Request, @Param('token') t: string, @Body() b: unknown) {
+    return this.take(req, t, (c, sure) => this.mpesa.onPush(c, b, sure).catch((e) => this.log.error(`Prompt answer: ${e?.message}`)));
   }
   /** Failures here return an error on purpose, because this message is the only record of the payment. */
   @HttpCode(200)
   @Post('confirm')
-  confirm(@Param('token') t: string, @Body() b: unknown) {
-    return this.take(t, (c) => this.mpesa.onReceipt(c, b));
+  confirm(@Req() req: Request, @Param('token') t: string, @Body() b: unknown) {
+    return this.take(req, t, (c) => this.mpesa.onReceipt(c, b, req.ip));
   }
   @HttpCode(200)
   @Post('validate')
-  validate(@Param('token') t: string) {
-    return this.take(t, async () => undefined);
+  validate(@Req() req: Request, @Param('token') t: string) {
+    return this.take(req, t, async () => undefined);
   }
 }

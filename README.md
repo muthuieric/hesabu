@@ -341,10 +341,18 @@ and come off each payroll by themselves. Fringe benefits (including the tax on l
 1. Create an app on Safaricom's Daraja portal and copy its consumer key, consumer secret and passkey.
 2. Put this app on a public https address without "mpesa" or "safaricom" in it, and set `PUBLIC_URL` in `api/.env`.
 3. Open Connections, enter the details in Test mode, save, and register.
-4. Try a prompt from an invoice. Then apply to Safaricom to go live and change the mode.
+4. Try a prompt from an invoice. In Test mode nothing enters your books and no subscription is extended. Then apply to Safaricom to go live and change the mode.
+5. Ask Safaricom which addresses its payment messages come from, and put them in `MPESA_ADDRESSES` in `api/.env`. It does not publish them, so Hesabu starts with
+   the ones most often reported. Behind a proxy, set `TRUST_PROXY` too.
 
 A payment is recorded only after Safaricom's own system confirms the prompt. Paybill payments are recorded by themselves when the
 customer types the invoice number. The rest wait under M-Pesa payments. The app never sends money out.
+
+Safaricom has no way to ask it about a paybill payment made without a prompt, so those are believed only when they come from its own addresses. A message from
+anywhere else waits under M-Pesa payments with a warning: find it on your M-Pesa statement before you record it.
+
+**Changing where money goes** asks for the owner's password again. If email is set up, every owner is told when the M-Pesa or card connection, or the payment details on
+invoices, change. If someone may have seen a secret message address, make a new one under Connections.
 
 ## Card payments
 
@@ -356,7 +364,7 @@ Customers can pay an invoice by card from the link you send them, through your b
 4. Open an invoice link and pay with one of Paystack's test cards. Test payments never enter your books.
 5. Replace the key with the live one (`sk_live_...`) when Paystack has approved your business.
 
-A payment is recorded only after Hesabu asks Paystack and Paystack confirms it. The full amount settles the invoice, and the fee is recorded as an expense, both in a
+Messages without Paystack's signature are refused, and even then a payment is recorded only after Hesabu asks Paystack and Paystack confirms it. The full amount settles the invoice, and the fee is recorded as an expense, both in a
 **Paystack Balance** account. When Paystack pays out to your bank, record a transfer from that account. A payment that cannot be recorded by itself, such as for an invoice
 that was paid another way meanwhile, waits under Payments, Card payments. Only invoices in Kenyan shillings are covered. Refunds and chargebacks are not brought in: make
 the refund on Paystack, then void the payment in Hesabu. Voiding does not void the fee, which is a separate expense. **Tested only against a stand-in for Paystack, not with a real account.**

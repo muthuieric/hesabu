@@ -25,7 +25,7 @@ import { CardPay } from '../documents/links';
 import { audit, Ctx, Db, Tx } from '../db/db.service';
 import { env } from '../env';
 import { promptResult, pushPrompt } from '../mpesa/daraja';
-import { Mpesa, phoneNumber } from '../mpesa/mpesa';
+import { Mpesa, phoneNumber, UNSURE } from '../mpesa/mpesa';
 
 const Pay = z.object({ planId: zId, phone: zText(20) });
 const PayByCard = CardPay.extend({ planId: zId });
@@ -213,11 +213,11 @@ export class SubscriptionPay implements OnApplicationBootstrap, OnModuleDestroy 
       const to = await this.receiver(),
         old = Date.now() - new Date(p.created_at).getTime() > 86_400_000;
       const same = to?.orgId === p.receiver ? to : null;
-      const result =
-        same && p.checkout_id
-          ? await promptResult((await this.db.run({ ...same, readOnly: true }, (tx) => this.mpesa.config(tx))).daraja, p.checkout_id)
-          : { state: 'pending' as const, detail: undefined };
+      const daraja = same && p.checkout_id ? (await this.db.run({ ...same, readOnly: true }, (tx) => this.mpesa.config(tx))).daraja : null;
+      const result = daraja ? await promptResult(daraja, p.checkout_id) : { state: 'pending' as const, detail: undefined };
       if (result.state === 'failed') await this.fail(ctx, id, result.detail ?? 'The payment did not go through.');
+      else if (result.state === 'paid' && daraja!.environment !== 'production')
+        await this.fail(ctx, id, 'The test payment worked. Nothing was extended, because M-Pesa is in test mode.');
       else if (result.state === 'paid') await this.done(same!, p);
       else if (old) await this.fail(ctx, id, 'Safaricom gave no final answer. Tell us if the money left your phone.');
     }
@@ -230,11 +230,10 @@ export class SubscriptionPay implements OnApplicationBootstrap, OnModuleDestroy 
       await this.mpesa.serial(tx, to);
       const code = (await tx.query('SELECT subscription_prompt_paid($1,$2,$3) AS code', [p.id, to.orgId, todayHere()])).rows[0].code;
       if (!code) return;
-      const known = await tx.query('SELECT 1 FROM mpesa_receipts WHERE upper(reference) = $1 AND amount = $2 AND created_at >= $3', [
-        code,
-        p.amount,
-        p.created_at,
-      ]);
+      const known = await tx.query(
+        `SELECT 1 FROM mpesa_receipts WHERE upper(reference) = $1 AND amount = $2 AND created_at >= $3 AND coalesce(note, '') NOT LIKE '${UNSURE}%'`,
+        [code, p.amount, p.created_at],
+      );
       // A paybill reports the same payment again with its receipt number, and that message then completes this row.
       if (!known.rowCount)
         await tx.query(

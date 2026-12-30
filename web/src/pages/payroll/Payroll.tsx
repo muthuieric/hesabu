@@ -20,7 +20,7 @@ import {
   VoidDialog,
   Stack,
 } from '../../components/ui';
-import { api, download, today, useGet, useSend } from '../../lib/api';
+import { api, download, today, useGet, useSend, forget } from '../../lib/api';
 import { clean, Item, Items } from './PayItems';
 import { PayrollFiles } from './PayrollFiles';
 
@@ -195,6 +195,7 @@ export function PayrollRun() {
     file = useSend((v: { path: string; name: string }) => download(v.path, v.name));
   const remove = useSend(async () => {
     await api('DELETE', `/payroll/runs/${id}`);
+    forget(`/payroll/runs/${id}`);
     nav('/payroll', { replace: true });
   });
   const slug = r?.period.slice(0, 7),

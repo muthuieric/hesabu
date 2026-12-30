@@ -30,6 +30,9 @@ process.env.RATE_PER_ADDRESS ??= '100000';
 process.env.RATE_PER_PERSON ??= '100000';
 process.env.RATE_CHANGES ??= '100000';
 
+/** What setup() gives everyone. */
+export const PASSWORD = 'a-long-password';
+
 export class Session {
   cookie = '';
   org = '';

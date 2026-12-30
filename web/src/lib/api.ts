@@ -156,6 +156,9 @@ export const tell = (text: string) => window.dispatchEvent(new CustomEvent('hesa
 /** Whole days from today until a date. Below zero means it has passed. */
 export const daysTo = (s: string) => Math.round((Date.parse(s.slice(0, 10)) - Date.parse(today())) / 86_400_000);
 
+/** What was just deleted, so that the page showing it does not ask for it again on its way out. */
+const gone = new Set<unknown>();
+export const forget = (path: string) => gone.add(path);
 /** Any change can affect many screens (balances, reports), so everything reloads after one. */
 export const useSend = <V, R = any>(send: (v: V) => Promise<R>, done?: (r: R) => void) =>
   useMutation({
@@ -163,7 +166,7 @@ export const useSend = <V, R = any>(send: (v: V) => Promise<R>, done?: (r: R) =>
     onSuccess: async (r) => {
       if (isWaiting(r)) window.dispatchEvent(new Event('hesabu:waiting'));
       done?.(r);
-      await queryClient.invalidateQueries();
+      await queryClient.invalidateQueries({ predicate: (q) => !gone.has(q.queryKey[0]) });
     },
   });
 

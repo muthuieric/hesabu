@@ -1,6 +1,6 @@
 import Papa from 'papaparse';
 import { useState } from 'react';
-import { Field, LinkButton, Page, Problem, Select, Text, useCanEdit, useOrg } from '../../components/ui';
+import { Field, LinkButton, Page, Problem, Select, Text, useCanEdit, useCanSee, useOrg } from '../../components/ui';
 import { api, date, money, today, useSend } from '../../lib/api';
 import { saveCsv } from '../../lib/csv';
 import { dateOrder, OldFile, Order, plain, readOldFile, toDate } from '../../lib/old-books';
@@ -176,7 +176,8 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
     written = file && dates.length ? dateOrder(file.rows.flatMap((r) => dates.map((k) => r[Number(map[k])] ?? ''))) : 'none',
     way: Order | '' = order || (written === 'day' || written === 'month' ? written : ''),
     dated = kind.id === 'products' || kind.id === 'balances',
-    books = useCanEdit('accounting');
+    books = useCanEdit('accounting'),
+    reports = useCanSee('reports');
   const read = async (f: File) => {
     setBad(null);
     send.reset();
@@ -358,7 +359,7 @@ function One({ kind }: { kind: (typeof KINDS)[number] }) {
           <p>
             Done. {send.data.added} added{send.data.skipped > 0 && `, and ${send.data.skipped} were here already or empty`}.
           </p>
-          {books && kind.id !== 'customers' && kind.id !== 'suppliers' && (
+          {books && reports && kind.id !== 'customers' && kind.id !== 'suppliers' && (
             <p>
               Now compare the <a href="/reports?r=trial-balance">trial balance</a> with your old one.
             </p>

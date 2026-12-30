@@ -105,6 +105,7 @@ before(async () => {
   await new Promise<void>((ok) => fake.listen(0, '127.0.0.1', ok));
   process.env.DARAJA_BASE_URL = process.env.ETIMS_BASE_URL = `http://127.0.0.1:${fake.address().port}`;
   process.env.APP_SECRET = 'x'.repeat(40);
+  process.env.MPESA_ADDRESSES = '127.0.0.1, 10.0.0.0/8';
   process.env.PUBLIC_URL = 'https://books.example.test';
   run = await startTestApp();
   const { Client } = require('pg');
@@ -338,7 +339,8 @@ const last = () => [...prompts.keys()].at(-1)!;
 
 test('M-Pesa keys are stored encrypted and never sent back', async () => {
   const set = {
-    environment: 'sandbox',
+    environment: 'production',
+    password: 'a-long-password',
     kind: 'paybill',
     shortcode: '174379',
     accountId: acc['1010'],
