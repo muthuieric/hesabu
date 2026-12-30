@@ -13,14 +13,16 @@ export function Keys() {
   const q = useGet<any[]>('/keys'),
     [name, setName] = useState(''),
     [ends, setEnds] = useState(''),
+    [password, setPassword] = useState(''),
     [can, setCan] = useState<Record<string, string>>({}),
     [copied, setCopied] = useState(false);
   const add = useSend(
-      () => api<{ key: string }>('POST', '/keys', { name, can, expiresOn: ends || null }),
+      () => api<{ key: string }>('POST', '/keys', { name, can, expiresOn: ends || null, password }),
       () => {
         setName('');
         setCan({});
         setEnds('');
+        setPassword('');
         setCopied(false);
       },
     ),
@@ -104,6 +106,15 @@ export function Keys() {
               </div>
             ))}
           </div>
+          <Text
+            label="Your password"
+            type="password"
+            autoComplete="current-password"
+            value={password}
+            set={setPassword}
+            required
+            hint="Asked again, because a key opens your books to other software."
+          />
           <Problem error={add.error} />
           <div className="form-actions">
             <button className="primary" disabled={add.isPending}>

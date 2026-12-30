@@ -144,6 +144,12 @@ export const SW: Record<string, string> = {
   'Current password': 'Nenosiri la sasa',
   'Your password': 'Nenosiri lako',
   'Needed to change where money goes.': 'Linahitajika kubadilisha mahali pesa zinaenda.',
+  'An owner can do everything, including removing you.': 'Mmiliki anaweza kufanya kila kitu, hata kukuondoa.',
+  'Make owner': 'Mfanye mmiliki',
+  'Stop requiring two-step sign-in?': 'Uache kuhitaji kuingia kwa hatua mbili?',
+  'People could then open this business with a password alone.': 'Watu wataweza kufungua biashara hii kwa nenosiri peke yake.',
+  'Asked again, because a key opens your books to other software.':
+    'Linaulizwa tena, kwa sababu ufunguo hufungulia programu nyingine vitabu vyako.',
   'Make a new address': 'Tengeneza anwani mpya',
   'Done. The old address no longer works.': 'Tayari. Anwani ya zamani haifanyi kazi tena.',
   'Safaricom sends payment messages to a secret address. If someone may have seen it, make a new one.':

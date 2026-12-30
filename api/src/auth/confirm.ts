@@ -24,6 +24,11 @@ export class Confirm {
     if (!(await verifyPassword(password, u.password_hash))) throw new BadRequestException('Your password is not right.');
     this.limits.clear(key);
   }
+  /** For something that needs it only sometimes. */
+  async need(userId: string, password: string | null | undefined, why: string) {
+    if (!password) throw new BadRequestException(`Enter your password to ${why}.`);
+    await this.password(userId, password);
+  }
   /** Emails every owner, so that a change nobody expected is noticed. It never holds up or undoes the change itself. */
   async tellOwners(ctx: Ctx, what: string, now: string) {
     if (!canEmail()) return;

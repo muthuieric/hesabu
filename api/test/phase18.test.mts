@@ -30,7 +30,7 @@ before(async () => {
   await admin.connect();
   now = require('../dist/common/jobs.js').todayHere();
   await setup(boss, 'boss');
-  await admin.query(`UPDATE users SET is_operator = (email = 'boss@test.local')`);
+  await admin.query(`UPDATE users SET is_operator = (email = 'boss@test.local'), mfa_on = (email = 'boss@test.local')`);
   fees = (await boss.ok('GET', '/accounts')).find((a: any) => a.code === '6080').id;
   small = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '800.50', months: 1, maxPeople: 3 })).id;
   big = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '8000', months: 12 })).id;

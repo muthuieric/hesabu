@@ -172,8 +172,7 @@ export class OperatorBillingController {
       async (tx) => (await tx.query('SELECT how_to_pay, billing_org_id FROM billing_settings')).rows[0],
     );
     if ((old.how_to_pay ?? '') !== (b.howToPay ?? '') || old.billing_org_id !== (b.billingOrgId ?? null)) {
-      if (!b.password) throw new BadRequestException('Enter your password to change where subscription money goes.');
-      await this.confirm.password(u.id, b.password);
+      await this.confirm.need(u.id, b.password, 'change where subscription money goes');
     }
     return this.as(u, async (tx) => {
       if (b.isOn && !(await tx.query('SELECT 1 FROM plans WHERE is_active')).rowCount) throw new BadRequestException('Add a plan first.');

@@ -60,15 +60,17 @@ export class Mfa {
   check(userId: string, code: string) {
     return this.guarded(
       userId,
-      async (tx) =>
-        (await this.fromApp(tx, userId, code)) ||
-        !!(
+      async (tx) => {
+        if (await this.fromApp(tx, userId, code)) return 'app' as const;
+        const used = (
           await tx.query('DELETE FROM user_recovery_codes WHERE user_id = $1 AND code_hash = $2', [
             userId,
             hash(userId, code.toLowerCase().replace(/[^a-z0-9]/g, '')),
           ])
-        ).rowCount,
-      async () => undefined,
+        ).rowCount;
+        return used ? ('recovery' as const) : false;
+      },
+      async (_, how) => how,
     );
   }
   newCodes(userId: string) {
@@ -83,12 +85,15 @@ export class Mfa {
   }
 
   /** Five wrong codes in 15 minutes and no more are looked at. With a million possible codes, guessing is hopeless. */
-  private async guarded<T>(userId: string, right: (tx: Tx) => Promise<boolean>, then: (tx: Tx) => Promise<T>) {
+  private async guarded<T, H>(userId: string, right: (tx: Tx) => Promise<H | false>, then: (tx: Tx, how: H) => Promise<T>) {
     const key = `mfa:${userId}`,
       wait = this.limits.waiting(key, WRONG);
     if (wait) throw new TooMany(wait, 'Too many wrong codes.');
     this.limits.add(key, WINDOW); // counted before looking, so many guesses sent at once are all counted
-    const result = await this.db.run({ userId }, async (tx) => ((await right(tx)) ? { value: await then(tx) } : null));
+    const result = await this.db.run({ userId }, async (tx) => {
+      const how = await right(tx);
+      return how ? { value: await then(tx, how) } : null;
+    });
     if (!result) throw new BadRequestException('That code is not right. Use the newest one in your app.');
     this.limits.clear(key);
     return result.value;

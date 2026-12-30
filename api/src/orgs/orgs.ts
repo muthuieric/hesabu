@@ -76,6 +76,8 @@ const Member = z
     email: z.email().transform((e) => e.toLowerCase()),
     role: z.enum(['owner', 'accountant', 'sales', 'purchases', 'payroll', 'viewer', 'staff', 'custom']),
     roleId: zId.nullish(),
+    /** Needed only to make someone an owner. */
+    password: z.string().max(200).nullish(),
   })
   .refine((m) => (m.role === 'custom') === !!m.roleId, 'Choose a role');
 
@@ -209,6 +211,7 @@ export class OrgsController {
     @User() user: { id: string; name: string },
     @Body(new Zod(Member as z.ZodType<z.infer<typeof Member>>)) b: z.infer<typeof Member>,
   ) {
+    if (b.role === 'owner') await this.confirm.need(ctx.userId, b.password, 'make someone an owner');
     const r = await this.db.run(ctx, async (tx) => {
       if (b.roleId && !(await tx.query('SELECT 1 FROM roles WHERE id = $1 AND org_id = $2', [b.roleId, ctx.orgId])).rowCount)
         throw new BadRequestException('Choose a role.');
@@ -288,8 +291,13 @@ export class OrgsController {
   /** Everyone in the business must use two-step sign-in. The owner needs it first, so nobody locks themselves out. */
   @OwnerOnly()
   @Put('current/require-mfa')
-  requireMfa(@Org() ctx: Ctx, @User() user: { mfa: boolean }, @Body(new Zod(z.object({ on: z.boolean() }))) b: { on: boolean }) {
+  async requireMfa(
+    @Org() ctx: Ctx,
+    @User() user: { mfa: boolean },
+    @Body(new Zod(z.object({ on: z.boolean(), password: z.string().max(200).nullish() }))) b: { on: boolean; password?: string | null },
+  ) {
     if (b.on && !user.mfa) throw new BadRequestException('Turn on two-step sign-in for yourself first, under Your account.');
+    if (!b.on) await this.confirm.need(ctx.userId, b.password, 'stop requiring two-step sign-in');
     return this.db.run(ctx, async (tx) => {
       await tx.query('UPDATE organizations SET require_mfa = $2 WHERE id = $1', [ctx.orgId, b.on]);
       await audit(tx, ctx, b.on ? 'required' : 'stopped requiring', 'two-step sign-in', null);

@@ -219,10 +219,14 @@ and see nothing of the books. The database itself returns only their own records
 whoever runs the server can make a link: `npm run reset-password -- someone@example.com` (on a server:
 `cd deploy && docker compose exec app node dist/auth/reset-cli.js someone@example.com`). Changing a password signs out every other device.
 
+If email is set up, people are told when their password or two-step sign-in changes, when a recovery code is used, and when someone signs in from a browser that has not
+been used for their account before. Making someone an owner, making an access key, and no longer requiring two-step sign-in ask for the password again.
+
 ## Two-step sign-in
 
 Under Settings, **Your account**, anyone can add a code from an authenticator app (Google Authenticator, Microsoft Authenticator, Authy
 and others). They get ten recovery codes, each good for one use. An owner can require it for a whole business under **People**.
+Whoever runs the server must turn it on before inviting businesses or changing plans, once `PUBLIC_URL` is a real address.
 It needs `APP_SECRET`, which setup creates. Losing that value makes every saved code useless, so keep a copy.
 
 For someone who lost both phone and codes, whoever runs the server can run `npm run turn-off-mfa -- someone@example.com` (on a server:

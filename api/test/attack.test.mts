@@ -122,7 +122,7 @@ before(async () => {
         paidFromId: by('1000'),
       })
     ).id,
-    key = (await victim.ok('POST', '/keys', { name: 'Secret key', can: { sales: 'view' } })).id,
+    key = (await victim.ok('POST', '/keys', { password: 'a-long-password', name: 'Secret key', can: { sales: 'view' } })).id,
     supplierCredit = await doc('supplier_credit', supplier, cost, true);
   const role = (await victim.ok('POST', '/roles', { name: 'Cashier', can: { sales: 'edit' } })).id;
   await victim.ok('POST', '/orgs/current/members', { email: 'x@test.local', role: 'sales' });
@@ -404,7 +404,7 @@ test('two owners cannot remove each other and leave nobody', async () => {
     b = new Session();
   await setup(a, 'owner-a');
   await b.ok('POST', '/auth/register', { name: 'B', email: 'owner-b@test.local', password: 'a-long-password' });
-  const l = (await a.ok('POST', '/orgs/current/members', { email: 'owner-b@test.local', role: 'owner' })).link;
+  const l = (await a.ok('POST', '/orgs/current/members', { email: 'owner-b@test.local', role: 'owner', password: 'a-long-password' })).link;
   if (l) await b.ok('POST', '/auth/invite/accept', { token: l.split('#')[1] });
   b.org = a.org;
   for (let i = 0; i < 6; i++) {
@@ -416,17 +416,19 @@ test('two owners cannot remove each other and leave nobody', async () => {
       owners = m.filter((x: any) => x.role === 'owner');
     assert.ok(owners.length >= 1, 'someone still owns it');
     const [boss, other] = owners[0].email.startsWith('owner-a') ? [a, 'owner-b'] : [b, 'owner-a'];
-    await boss.ok('POST', '/orgs/current/members', { email: `${other}@test.local`, role: 'owner' });
+    await boss.ok('POST', '/orgs/current/members', { email: `${other}@test.local`, role: 'owner', password: 'a-long-password' });
   }
 });
 test('a removed owner leaves no way back in', async () => {
   const bad = new Session(),
     e = 'badowner@test.local';
   await bad.ok('POST', '/auth/register', { name: 'Bad', email: e, password: 'a-long-password' });
-  const l = (await victim.ok('POST', '/orgs/current/members', { email: e, role: 'owner' })).link;
+  const l = (await victim.ok('POST', '/orgs/current/members', { email: e, role: 'owner', password: 'a-long-password' })).link;
   if (l) await bad.ok('POST', '/auth/invite/accept', { token: l.split('#')[1] });
   bad.org = victim.org;
-  const back = (await bad.ok('POST', '/orgs/current/members', { email: 'backdoor@test.local', role: 'owner' })).link.split('#')[1],
+  const back = (
+      await bad.ok('POST', '/orgs/current/members', { email: 'backdoor@test.local', role: 'owner', password: 'a-long-password' })
+    ).link.split('#')[1],
     id = (await bad.ok('GET', '/auth/me')).user.id;
   await victim.ok('DELETE', `/orgs/current/members/${id}`);
   assert.equal(await status(bad, 'GET', '/accounts'), 403);

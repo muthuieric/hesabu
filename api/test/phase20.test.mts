@@ -85,7 +85,7 @@ before(async () => {
   await boss.ok('PUT', '/mpesa/settings', mpesa());
   await boss.ok('POST', '/mpesa/requests', { documentId: (await invoice('10')).id, amount: '10', phone: '0712345678' });
   hook = calls.at(-1).CallBackURL.match(/hooks\/([\w-]+)/)[1];
-  await admin.query(`UPDATE users SET is_operator = true`);
+  await admin.query(`UPDATE users SET is_operator = true, mfa_on = true`);
   plan = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '800', months: 1 })).id;
   await boss.ok('PUT', '/operator/billing/settings', {
     isOn: true,

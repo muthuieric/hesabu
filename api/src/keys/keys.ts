@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, NotFoundException, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { Confirm, zPassword } from '../auth/confirm';
 import { AREAS, clean } from '../common/access';
 import { Org, OwnerOnly, zDate, zName, Zod } from '../common/http';
 import { audit, Ctx, Db } from '../db/db.service';
@@ -12,13 +13,17 @@ const New = z.object({
     .partialRecord(z.enum(AREAS), z.enum(['none', 'view', 'edit']))
     .refine((c) => Object.values(c).some((l) => l !== 'none'), 'Give the key access to at least one thing'),
   expiresOn: zDate.nullish(),
+  password: zPassword,
 });
 
 /** Keys that let other software use the business, with rights of their own. They never reach settings, people or connections. */
 @OwnerOnly()
 @Controller('keys')
 export class KeysController {
-  constructor(private readonly db: Db) {}
+  constructor(
+    private readonly db: Db,
+    private readonly confirm: Confirm,
+  ) {}
   @OwnerOnly()
   @Get()
   list(@Org() ctx: Ctx) {
@@ -35,7 +40,8 @@ export class KeysController {
   /** The key is shown once. Only its fingerprint is kept, so nobody can read it back, not even from a copy of the database. */
   @OwnerOnly()
   @Post()
-  add(@Org() ctx: Ctx, @Body(new Zod(New)) b: z.infer<typeof New>) {
+  async add(@Org() ctx: Ctx, @Body(new Zod(New)) b: z.infer<typeof New>) {
+    await this.confirm.password(ctx.userId, b.password);
     const key = `hk_${randomBytes(32).toString('base64url')}`;
     return this.db.run(ctx, async (tx) => {
       const r = await tx.query(

@@ -228,7 +228,8 @@ test('a business can require two-step sign-in', async () => {
   const s2 = (await v.ok('POST', '/auth/mfa/start', { password: 'a-long-password' })).secret;
   await v.ok('POST', '/auth/mfa/confirm', { code: totp.codeAt(s2, totp.stepAt()) });
   assert.equal(await status(v, 'GET', '/accounts'), 200);
-  await owner.ok('PUT', '/orgs/current/require-mfa', { on: false });
+  assert.equal(await status(owner, 'PUT', '/orgs/current/require-mfa', { on: false }), 400, 'asks for the password');
+  await owner.ok('PUT', '/orgs/current/require-mfa', { on: false, password: 'a-long-password' });
 });
 
 test('every route says who may use it', () => {

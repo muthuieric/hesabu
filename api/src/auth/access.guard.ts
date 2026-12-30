@@ -46,6 +46,9 @@ export class AccessGuard implements CanActivate {
     // Per person rather than per address, because an office or a phone network can share one address.
     this.limits.use(`all:${u.id}`, env.perPerson, 60);
     if (req.method !== 'GET') this.limits.use(`change:all:${u.id}`, env.changesPerPerson, 60, 'Too many changes in a short time.');
+    // Whoever runs the server can let businesses in and decide who has paid, so on the internet a password alone is not enough.
+    if (u.operator && !u.mfa && env.isPublic && String(Reflect.getMetadata('path', c.getClass())).startsWith('operator'))
+      throw new ForbiddenException('You run this server, so turn on two-step sign-in first, under Settings, Your account.');
     if (access === 'signed-in') return true;
 
     const orgId = req.headers['x-org-id'];

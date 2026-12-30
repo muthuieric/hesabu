@@ -1,20 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { Db } from '../db/db.service';
 import { env } from '../env';
+import { tellPerson } from './alerts';
 
 const DAYS = 14,
   IDLE_DAYS = 5;
 // The __Host- prefix makes browsers refuse this cookie unless it came over https from this exact site.
-const COOKIE = env.secureCookie ? '__Host-hesabu' : 'hesabu_session';
+const COOKIE = env.secureCookie ? '__Host-hesabu' : 'hesabu_session',
+  KNOWN = env.secureCookie ? '__Host-hesabu-known' : 'hesabu_known';
 export const fingerprint = (t: string) => createHash('sha256').update(t).digest('hex');
 export const newToken = () => randomBytes(32).toString('base64url');
-const read = (req: Request) =>
+const read = (req: Request, name = COOKIE) =>
   req.headers.cookie
     ?.split(';')
     .map((c) => c.trim().split('='))
-    .find(([k]) => k === COOKIE)?.[1];
+    .find(([k]) => k === name)?.[1];
+
+/** Remembers on the browser itself who has signed in there before. It opens nothing: without it, a sign-in is only reported by email. */
+const mark = (userId: string) =>
+  createHmac('sha256', `known-browser:${process.env.APP_SECRET ?? ''}`)
+    .update(userId)
+    .digest('base64url');
 
 export interface AppUser {
   id: string;
@@ -30,8 +38,11 @@ const USER = `u.id, u.email, u.name, u.mfa_on AS mfa, u.is_operator AS operator,
 @Injectable()
 export class Sessions {
   constructor(private readonly db: Db) {}
-  async start(req: Request, res: Response, userId: string) {
-    const token = newToken();
+  async start(req: Request, res: Response, userId: string, isNew = false) {
+    const token = newToken(),
+      before = read(req);
+    // Signing in again on the same browser replaces what was there, so no forgotten session stays open.
+    if (before) await this.db.pool.query('DELETE FROM sessions WHERE token_hash = $1', [fingerprint(before)]);
     await this.db.pool.query(`DELETE FROM sessions WHERE expires_at < now() OR last_seen < now() - make_interval(days => $1)`, [IDLE_DAYS]);
     await this.db.pool.query(
       `INSERT INTO sessions (token_hash, user_id, expires_at, device) VALUES ($1,$2, now() + make_interval(days => $3), $4)`,
@@ -39,6 +50,22 @@ export class Sessions {
     );
     // Strict: other websites cannot make your browser send this cookie at all.
     res.cookie(COOKIE, token, { httpOnly: true, sameSite: 'strict', secure: env.secureCookie, path: '/', maxAge: DAYS * 86_400_000 });
+    const known = (read(req, KNOWN) ?? '').split('.').filter(Boolean),
+      me = mark(userId);
+    res.cookie(KNOWN, [me, ...known.filter((x) => x !== me)].slice(0, 8).join('.'), {
+      httpOnly: true,
+      sameSite: 'strict',
+      secure: env.secureCookie,
+      path: '/',
+      maxAge: 365 * 86_400_000,
+    });
+    if (!isNew && !known.includes(me))
+      void tellPerson(
+        this.db,
+        userId,
+        'New sign-in to Hesabu',
+        `Someone signed in to your account from a browser we have not seen before: ${deviceName(req.headers['user-agent'])}.`,
+      );
   }
   /** Ends by itself after 14 days, or after 5 days without use. */
   async who(req: Request): Promise<AppUser | null> {

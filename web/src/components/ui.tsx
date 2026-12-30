@@ -390,6 +390,43 @@ export function Dialog({ title, onClose, children }: { title: string; onClose: (
   );
 }
 
+/** Asks for the password before something that would help a stranger at an open computer. */
+export function PasswordDialog({
+  title,
+  explain,
+  button,
+  send,
+  onClose,
+}: {
+  title: string;
+  explain: string;
+  button: string;
+  send: (password: string) => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const [password, setPassword] = useState(''),
+    go = useSend(() => send(password), onClose);
+  return (
+    <Dialog title={title} onClose={onClose}>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          go.mutate(undefined);
+        }}
+      >
+        <p>{say(explain)}</p>
+        <Text label="Your password" type="password" value={password} set={setPassword} required autoComplete="current-password" />
+        <Problem error={go.error} />
+        <div className="form-actions">
+          <button className="primary" disabled={go.isPending}>
+            {say(button)}
+          </button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
 /** Voiding asks for a date, because the cancelling entry belongs to a period too. */
 export function VoidDialog({
   what,

@@ -22,7 +22,8 @@ import { Preset, rights, ROLES } from '../common/access';
 import { canStoreImages, logoUrl } from '../common/cloudinary';
 import { Invites } from './invites';
 import { Mfa } from './mfa';
-import { checkNewPassword, hashPassword, verifyPassword } from './passwords';
+import { tellPerson } from './alerts';
+import { checkNewPassword, hashPassword, outdated, verifyPassword } from './passwords';
 import { AppUser, fingerprint, newToken, Sessions } from './sessions';
 import { Limits, network, TooMany } from '../common/limits';
 import { canEmail, sendPlain } from '../common/mailer';
@@ -95,7 +96,7 @@ export class AuthController {
       return r.rows[0] as { id: string; name: string; email: string };
     };
     const user = invite ? await this.invites.use(invite, add) : await add(this.db.pool as unknown as Tx);
-    await this.sessions.start(req, res, user.id);
+    await this.sessions.start(req, res, user.id, true);
     return user;
   }
 
@@ -109,7 +110,10 @@ export class AuthController {
     const here = `login:${b.email}:${network(req.ip)}`,
       all = `login:${b.email}`,
       wait = this.limits.waiting(here, WRONG_LIMIT) || this.limits.waiting(all, WRONG_EVERYWHERE);
-    if (wait) throw new TooMany(wait, 'Too many wrong passwords for this email.');
+    if (wait) {
+      this.log.warn(`Sign-in is paused for an account after too many wrong passwords. Last try from ${req.ip}.`);
+      throw new TooMany(wait, 'Too many wrong passwords for this email.');
+    }
     this.limits.add(here, WRONG_WINDOW);
     this.limits.add(all, WRONG_WINDOW);
     const u = (await this.db.pool.query('SELECT * FROM users WHERE lower(email) = $1', [b.email])).rows[0];
@@ -118,6 +122,12 @@ export class AuthController {
       throw new UnauthorizedException('Wrong email or password.');
     this.limits.clear(here);
     this.limits.clear(all);
+    if (outdated(u.password_hash))
+      await this.db.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1 AND password_hash = $3', [
+        u.id,
+        await hashPassword(b.password),
+        u.password_hash,
+      ]);
     if (u.mfa_on) {
       const ticket = newToken();
       await this.db.pool.query('DELETE FROM login_tickets WHERE expires_at < now()');
@@ -202,10 +212,16 @@ export class AuthController {
       await this.db.pool.query('SELECT user_id FROM login_tickets WHERE token_hash = $1 AND expires_at > now()', [fingerprint(b.ticket)])
     ).rows[0];
     if (!t) throw new BadRequestException('That took too long. Enter your password again.');
-    await this.mfa.check(t.user_id, b.code);
+    const how = await this.mfa.check(t.user_id, b.code);
     if (!(await this.db.pool.query('DELETE FROM login_tickets WHERE token_hash = $1', [fingerprint(b.ticket)])).rowCount)
       throw new BadRequestException('Enter your password again.');
     await this.sessions.start(req, res, t.user_id);
+    if (how === 'recovery')
+      this.tell(
+        t.user_id,
+        'A recovery code was used',
+        'Someone signed in to your account with one of your recovery codes instead of the app.',
+      );
     return { ok: true };
   }
 
@@ -229,6 +245,7 @@ export class AuthController {
   async mfaConfirm(@Req() req: Request, @User() user: AppUser, @Body(new Zod(z.object({ code: zCode }))) b: { code: string }) {
     const codes = await this.mfa.confirm(user, b.code);
     await this.signOutOthers(req, user); // those sessions began without a code
+    this.tell(user.id, 'Two-step sign-in is on', 'Two-step sign-in was turned on for your account.');
     return { codes };
   }
   @SignedIn()
@@ -237,7 +254,9 @@ export class AuthController {
   @Post('mfa/codes')
   async mfaCodes(@User() user: AppUser, @Body(new Zod(z.object({ code: zCode }))) b: { code: string }) {
     await this.mfa.check(user.id, b.code);
-    return { codes: await this.mfa.newCodes(user.id) };
+    const codes = await this.mfa.newCodes(user.id);
+    this.tell(user.id, 'New recovery codes', 'New recovery codes were made for your account. The old ones no longer work.');
+    return { codes };
   }
   @SignedIn()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
@@ -250,7 +269,11 @@ export class AuthController {
     await this.password(user.id, b.password);
     await this.mfa.check(user.id, b.code);
     await this.mfa.off(user.id);
+    this.tell(user.id, 'Two-step sign-in is off', 'Two-step sign-in was turned off for your account. A password alone now opens it.');
     return { ok: true };
+  }
+  private tell(userId: string, subject: string, what: string) {
+    void tellPerson(this.db, userId, subject, what);
   }
   /** Asked again before anything that weakens or changes how someone signs in, in case they left a computer open. */
   private async password(userId: string, password: string) {
@@ -303,7 +326,7 @@ export class AuthController {
     ).rows[0];
     await checkNewPassword(b.password, who?.email);
     const hash = await hashPassword(b.password);
-    return this.db.run({}, async (tx) => {
+    const id = await this.db.run({}, async (tx) => {
       const r = (
         await tx.query('DELETE FROM password_resets WHERE token_hash = $1 AND expires_at > now() RETURNING user_id', [fingerprint(b.token)])
       ).rows[0];
@@ -312,9 +335,16 @@ export class AuthController {
         .rows[0];
       await tx.query('DELETE FROM password_resets WHERE user_id = $1', [r.user_id]);
       await tx.query('DELETE FROM sessions WHERE user_id = $1', [r.user_id]);
+      await tx.query('DELETE FROM login_tickets WHERE user_id = $1', [r.user_id]);
       this.limits.clear(`login:${u.email}`);
-      return { ok: true };
+      return r.user_id as string;
     });
+    this.tell(
+      id,
+      'Your Hesabu password was changed',
+      'Your password was changed with a link sent to your email. Every device was signed out.',
+    );
+    return { ok: true };
   }
 
   @SignedIn()
@@ -325,6 +355,10 @@ export class AuthController {
     await this.password(user.id, b.current);
     await checkNewPassword(b.password, user.email);
     await this.db.pool.query('UPDATE users SET password_hash = $2 WHERE id = $1', [user.id, await hashPassword(b.password)]);
+    // A link or a half-finished sign-in from before must not get around the new password.
+    await this.db.pool.query('DELETE FROM password_resets WHERE user_id = $1', [user.id]);
+    await this.db.pool.query('DELETE FROM login_tickets WHERE user_id = $1', [user.id]);
+    this.tell(user.id, 'Your Hesabu password was changed', 'Your password was changed from Your account. Other devices were signed out.');
     return this.signOutOthers(req, user);
   }
 

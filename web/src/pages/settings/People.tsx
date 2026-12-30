@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Badge, Load, Problem, Select, Text, useOrg } from '../../components/ui';
+import { Badge, Load, PasswordDialog, Problem, Select, Text, useOrg } from '../../components/ui';
 import { Rows, Th } from '../../components/list';
 import { api, trim, useGet, useSend } from '../../lib/api';
 import { InviteLink, Sent, Waiting } from './Invites';
@@ -10,12 +10,18 @@ export function People({ me }: { me: { id: string; mfa: boolean } }) {
     members = useGet<any[]>('/orgs/current/members'),
     roles = useGet<Roles>(owner ? '/roles' : null);
   const [email, setEmail] = useState(''),
-    [role, setRole] = useState('sales');
-  const send = (e: string, r: string) =>
-    api('POST', '/orgs/current/members', { email: e, ...(r.includes('-') ? { role: 'custom', roleId: r } : { role: r }) });
+    [role, setRole] = useState('sales'),
+    [password, setPassword] = useState(''),
+    [raise, setRaise] = useState<{ name: string; email: string } | null>(null),
+    [relax, setRelax] = useState(false);
+  const send = (e: string, r: string, password?: string) =>
+    api('POST', '/orgs/current/members', { email: e, password, ...(r.includes('-') ? { role: 'custom', roleId: r } : { role: r }) });
   const add = useSend(
-      async () => ({ sent: (await send(email, role)) as Sent, email }),
-      () => setEmail(''),
+      async () => ({ sent: (await send(email, role, role === 'owner' ? password : undefined)) as Sent, email }),
+      () => {
+        setEmail('');
+        setPassword('');
+      },
     ),
     change = useSend((v: { email: string; role: string }) => send(v.email, v.role));
   const approver = useSend((v: { id: string; on: boolean }) => api('PUT', `/approvals/people/${v.id}`, { canApprove: v.on }));
@@ -66,7 +72,9 @@ export function People({ me }: { me: { id: string; mfa: boolean } }) {
                                 aria-label={`Role of ${m.name}`}
                                 value={m.role_id ?? m.role}
                                 disabled={change.isPending}
-                                onChange={(e) => change.mutate({ email: m.email, role: e.target.value })}
+                                onChange={(e) =>
+                                  e.target.value === 'owner' ? setRaise(m) : change.mutate({ email: m.email, role: e.target.value })
+                                }
                               >
                                 {options.map(([v, l]) => (
                                   <option key={v} value={v}>
@@ -131,6 +139,17 @@ export function People({ me }: { me: { id: string; mfa: boolean } }) {
               <Select label="Role" value={role} set={setRole} options={options} />
             </div>
             {chosen && <p className="muted">{chosen.about ?? summary(chosen.can)}</p>}
+            {role === 'owner' && (
+              <Text
+                label="Your password"
+                type="password"
+                autoComplete="current-password"
+                value={password}
+                set={setPassword}
+                required
+                hint="An owner can do everything, including removing you."
+              />
+            )}
             <Problem error={add.error} />
             <button disabled={add.isPending}>Add person</button>
           </form>
@@ -148,10 +167,28 @@ export function People({ me }: { me: { id: string; mfa: boolean } }) {
               : 'Ask everyone for a code from their phone as well as a password. People without it cannot open this business until they turn it on.'}
           </p>
           <Problem error={force.error} />
-          <button disabled={force.isPending} onClick={() => force.mutate(!org.require_mfa)}>
+          <button disabled={force.isPending} onClick={() => (org.require_mfa ? setRelax(true) : force.mutate(true))}>
             {org.require_mfa ? 'Stop requiring it' : 'Require it'}
           </button>
         </section>
+      )}
+      {raise && (
+        <PasswordDialog
+          title={`Make ${raise.name} an owner?`}
+          explain="An owner can do everything, including removing you."
+          button="Make owner"
+          send={(p) => send(raise.email, 'owner', p)}
+          onClose={() => setRaise(null)}
+        />
+      )}
+      {relax && (
+        <PasswordDialog
+          title="Stop requiring two-step sign-in?"
+          explain="People could then open this business with a password alone."
+          button="Stop requiring it"
+          send={(password) => api('PUT', '/orgs/current/require-mfa', { on: false, password })}
+          onClose={() => setRelax(false)}
+        />
       )}
     </>
   );

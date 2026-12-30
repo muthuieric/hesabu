@@ -270,7 +270,7 @@ test('the till: exact change, one sale however often it is sent, and an honest c
 });
 
 test('access keys: only what the key allows, never an owner, and gone when removed', async () => {
-  const k = await s.ok('POST', '/keys', { name: 'Shop website', can: { sales: 'edit', stock: 'view' } });
+  const k = await s.ok('POST', '/keys', { password: 'a-long-password', name: 'Shop website', can: { sales: 'edit', stock: 'view' } });
   assert.match(k.key, /^hk_[\w-]{43}$/);
   assert.ok(!JSON.stringify(await admin('SELECT * FROM api_keys')).includes(k.key.slice(8, 30)));
   assert.ok(!JSON.stringify(await s.ok('GET', '/keys')).includes(k.key));

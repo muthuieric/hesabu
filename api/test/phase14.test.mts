@@ -73,7 +73,7 @@ before(async () => {
     consumerSecret: 'secret',
     passkey: 'pass',
   });
-  await admin.query(`UPDATE users SET is_operator = (email = 'boss@test.local')`);
+  await admin.query(`UPDATE users SET is_operator = (email = 'boss@test.local'), mfa_on = (email = 'boss@test.local')`);
   small = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '800', months: 1, maxPeople: 2 })).id;
   big = (await boss.ok('POST', '/operator/billing/plans', { name: 'Starter', price: '8000', months: 12, maxPeople: 2 })).id;
   await boss.ok('PUT', '/operator/billing/settings', {

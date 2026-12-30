@@ -3,17 +3,24 @@ import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const scryptAsync = promisify(scrypt) as (p: string, s: Buffer, n: number, o: object) => Promise<Buffer>;
-const COST = { N: 32768, r: 8, p: 1, maxmem: 64 * 1024 * 1024 };
+/** OWASP's advice for scrypt with 32 MB of memory: three rounds. Passwords saved before used one, and are saved again the next time they are typed. */
+const cost = (p: number) => ({ N: 32768, r: 8, p, maxmem: 64 * 1024 * 1024 });
+const NOW = 'p3';
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);
-  return `${salt.toString('hex')}:${(await scryptAsync(password, salt, 32, COST)).toString('hex')}`;
+  return `${NOW}:${salt.toString('hex')}:${(await scryptAsync(password, salt, 32, cost(3))).toString('hex')}`;
 }
+export const outdated = (stored: string) => !stored.startsWith(`${NOW}:`);
 // Compared against when the email is unknown, so both cases take the same time.
 const nobody = hashPassword(randomBytes(12).toString('hex'));
 export async function verifyPassword(password: string, stored?: string) {
-  const [salt, hash] = (stored ?? (await nobody)).split(':');
-  return timingSafeEqual(await scryptAsync(password, Buffer.from(salt, 'hex'), 32, COST), Buffer.from(hash, 'hex')) && !!stored;
+  const parts = (stored ?? (await nobody)).split(':'),
+    old = parts.length === 2,
+    [salt, hash] = parts.slice(-2).map((x) => Buffer.from(x!, 'hex'));
+  const got = await scryptAsync(password, salt!, 32, cost(old ? 1 : 3));
+  if (old) await scryptAsync(password, salt!, 32, cost(2)); // takes as long as a new one, so the time says nothing about the account
+  return timingSafeEqual(got, hash!) && !!stored;
 }
 
 const WORDS = [
