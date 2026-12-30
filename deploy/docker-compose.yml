@@ -1,5 +1,6 @@
 # Hesabu on a server: HTTPS, the app, the database and daily backups. Start it with deploy/start.sh.
-name: hesabu
+# Not just "hesabu", which is what the development database is called when both are on one computer.
+name: hesabu-live
 services:
   caddy: # Gets and renews the HTTPS certificate by itself. The only part open to the internet.
     image: caddy:2
@@ -58,5 +59,6 @@ services:
       BACKUP_PING_URL: "${BACKUP_PING_URL:-}"
     volumes: ["./backups:/backups", "./rclone:/config"]
     command: ["daily"]
-    depends_on: { db: { condition: service_healthy } }
+    # Not before the tables exist, or the first backup fails.
+    depends_on: { migrate: { condition: service_completed_successfully } }
 volumes: { db: {}, caddy: {} }

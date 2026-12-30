@@ -63,7 +63,7 @@ To update later, copy the new files over the old ones and run `deploy/start.sh`.
 See **Backups** below for keeping copies online for free. People join by invitation, so the last lines that `start.sh` prints show how to let
 yourself in.
 
-Starting the containers and fetching a certificate were not tested, because that needs a real server.
+The containers, HTTPS, the first backup and restoring it were tried on one computer on 30 December 2026. Fetching a real certificate was not, because that needs a real server.
 
 ## Backups
 
